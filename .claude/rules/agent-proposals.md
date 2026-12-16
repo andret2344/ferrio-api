@@ -9,6 +9,7 @@ paths:
   - "src/Entity/HolidayImportSubmission.php"
   - "src/Security/Agent*.php"
   - "src/EventListener/AgentErrorListener.php"
+  - "docs/agent-instructions.md"
   - "src/Service/Agent/**"
   - "src/Service/Import/HolidayImportService.php"
   - "templates/admin/import/**"
@@ -20,6 +21,8 @@ paths:
 AI agents (the first is OpenAI's Dot) propose **fixed** holidays for the import page through
 `POST /agent/proposals`; `GET /agent/proposals` lists the caller's own proposals. That is the whole
 surface: no description, no edit (resubmitting appends), no read access to tiles or other agents.
+`docs/agent-instructions.md` is the text the user pastes into an agent: change it together with any
+change to the endpoints, verdicts, errors or limits.
 
 Isolation is structural - keep it that way:
 - `agent` firewall (`^/agent(/|$)`, stateless, before `main`) with Symfony's `access_token` and
