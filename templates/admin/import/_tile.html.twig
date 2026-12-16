@@ -20,6 +20,16 @@
 		</button>
 	</header>
 	<h3 class='import-tile-name'>{{ tile.name }}</h3>
+	{% if tile.contributors is not empty %}
+		<div class='import-contributors'>
+			{% for contributor in tile.contributors %}
+				<span class='import-contributor import-contributor-{{ contributor.kind }}'
+				      title='{{ contributor.kind == 'agent' ? 'Proposed by the agent' : 'Pasted by' }} {{ contributor.name }}{{ contributor.count > 1 ? ', ' ~ contributor.count ~ ' times' : '' }}'>
+					<i class='bi {{ contributor.kind == 'agent' ? 'bi-robot' : 'bi-person' }}'></i>{{ contributor.name }}
+				</span>
+			{% endfor %}
+		</div>
+	{% endif %}
 
 	<div class='import-tile-dates'>
 		{% for date in tile.dates %}
@@ -31,6 +41,18 @@
 			</span>
 		{% endfor %}
 	</div>
+
+	{% if tile.submittedSources is not empty %}
+		<ul class='import-sources import-submitted-sources'>
+			{% for source in tile.submittedSources %}
+				<li>
+					<a href='{{ source.url }}' target='_blank' rel='noopener noreferrer nofollow'
+					   title='{{ source.url|e('html_attr') }}'>{{ (source.url|split('/'))[2] ?? source.url }}</a>
+					{% if source.by %}<span class='import-source-kind'>via {{ source.by }}</span>{% endif %}
+				</li>
+			{% endfor %}
+		</ul>
+	{% endif %}
 
 	{% if status == 'date_mismatch' and tile.match %}
 		<p class='import-tile-note'>

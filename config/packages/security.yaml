@@ -9,12 +9,33 @@ security:
     admin_provider:
       entity:
         class: App\Entity\AdminUser
+    agent_provider:
+      entity:
+        class: App\Entity\AgentAccount
+        property: name
+    # Holds nobody. FirebaseAuthenticator builds its user inside the UserBadge, but Symfony demands
+    # an explicit provider on every firewall once more than one exists.
+    no_users:
+      memory: ~
   firewalls:
     firebase:
       pattern: "^/v3/(users|polls)"
       stateless: true
+      provider: no_users
       custom_authenticators:
         - App\Security\FirebaseAuthenticator
+    # AI agents proposing holidays (AgentProposalController). A firewall of its own, placed before
+    # `main`: a bearer token is read only here, and the panel's session is never read here, so an
+    # agent token cannot reach /admin and an admin session cannot act as an agent.
+    agent:
+      pattern: ^/agent(/|$)
+      stateless: true
+      provider: agent_provider
+      # JSON, not the HTML error page, both without a token and with a bad one.
+      entry_point: App\Security\AgentAuthenticationResponder
+      access_token:
+        token_handler: App\Security\AgentTokenHandler
+        failure_handler: App\Security\AgentAuthenticationResponder
     main:
       pattern: ^/
       lazy: true
@@ -46,6 +67,7 @@ security:
     - { path: ^/v3/users, roles: [ ROLE_FIREBASE_USER ] }
     - { path: ^/v\d+/report, roles: [ PUBLIC_ACCESS ] }
     - { path: ^/v\d+/holiday, roles: [ PUBLIC_ACCESS ] }
+    - { path: ^/agent(/|$), roles: [ ROLE_AGENT ] }
     - { path: ^/admin, roles: [ ROLE_ADMIN ] }
 
 when@test:

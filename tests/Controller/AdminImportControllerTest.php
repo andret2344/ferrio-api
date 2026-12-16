@@ -102,6 +102,17 @@ class AdminImportControllerTest extends WebTestCase
 		self::assertCount(0, $crawler->filter('.import-result'));
 	}
 
+	public function testTileShowsWhoPastedIt(): void
+	{
+		$this->paste('3 kwietnia - Dzień Kota');
+		$crawler = $this->client->followRedirect();
+
+		$contributors = $crawler->filter('[data-import-tile] .import-contributor');
+		self::assertCount(1, $contributors);
+		self::assertSame('admin', trim($contributors->text()));
+		self::assertStringContainsString('import-contributor-admin', (string)$contributors->attr('class'));
+	}
+
 	public function testEmptyPasteIsRefused(): void
 	{
 		$this->paste('   ');

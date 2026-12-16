@@ -5,11 +5,18 @@ namespace App\Service\Import;
 use App\DTO\HolidayCandidate;
 use App\DTO\ImportResult;
 use App\DTO\ImportTile;
+use App\DTO\ParsedHoliday;
+use App\DTO\SubmissionResult;
+use App\Entity\AdminUser;
+use App\Entity\AgentAccount;
 use App\Entity\HolidayBlacklistEntry;
 use App\Entity\HolidayImportCandidate;
+use App\Entity\HolidayImportSubmission;
 use App\Enum\BlacklistReason;
 use App\Enum\HolidayDiffStatus;
 use App\Enum\ImportCandidateStatus;
+use App\Enum\SubmissionFate;
+use App\Enum\SubmissionVerdict;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use InvalidArgumentException;
@@ -25,6 +32,10 @@ use InvalidArgumentException;
  *
  * Nothing here stores a holiday: "Add" on a tile leads to the regular create form, and the tile
  * resolves itself once the holiday exists.
+ *
+ * Two ways in, one set of tiles: an admin pasting a list (`import`) and an agent submitting one
+ * holiday (`submit`). Each holiday that reaches a tile is recorded as a HolidayImportSubmission, which
+ * is what the tile shows as "who added it".
  */
 class HolidayImportService
 {
@@ -39,7 +50,10 @@ class HolidayImportService
 	{
 	}
 
-	public function import(string $text): ImportResult
+	/**
+	 * @param AdminUser|null $pastedBy recorded as the submitter of every line that reaches a tile
+	 */
+	public function import(string $text, ?AdminUser $pastedBy = null): ImportResult
 	{
 		$candidates = $this->diffService->candidates();
 		$rows = $this->diffService->diff($this->parser->parse($text), $candidates);
@@ -58,6 +72,8 @@ class HolidayImportService
 		$unparsed = [];
 		// A date counts once per paste: a source listing the same holiday twice is one source.
 		$seenThisPaste = [];
+		/** @var list<array{tile: HolidayImportCandidate, parsed: ParsedHoliday, verdict: SubmissionVerdict}> $landed */
+		$landed = [];
 
 		foreach ($rows as $row) {
 			$parsed = $row->parsed;
@@ -87,8 +103,10 @@ class HolidayImportService
 				$this->entityManager->persist($tile);
 				$tiles[] = ['item' => $tile, 'tokens' => $tokens];
 				$created++;
+				$landed[] = ['tile' => $tile, 'parsed' => $parsed, 'verdict' => SubmissionVerdict::CREATED];
 			} else {
 				$merged++;
+				$landed[] = ['tile' => $tile, 'parsed' => $parsed, 'verdict' => SubmissionVerdict::JOINED];
 			}
 
 			$seenKey = spl_object_id($tile) . '|' . HolidayImportCandidate::dateKey((int)$parsed->day, (int)$parsed->month);
@@ -101,7 +119,169 @@ class HolidayImportService
 		$this->pruneResolved(array_column($tiles, 'item'), $candidates);
 		$this->entityManager->flush();
 
+		if ($pastedBy !== null && $landed !== []) {
+			// After the flush: a new tile has no id before it, and the submission refers to it by id.
+			$now = new DateTimeImmutable();
+			foreach ($landed as $entry) {
+				$tile = $entry['tile'];
+				if (!$this->entityManager->contains($tile)) {
+					continue;
+				}
+				$this->entityManager->persist(new HolidayImportSubmission(
+					null,
+					$pastedBy,
+					$entry['parsed']->name,
+					(int)$entry['parsed']->day,
+					(int)$entry['parsed']->month,
+					null,
+					$entry['verdict'],
+					$tile->id,
+					$now
+				));
+			}
+			$this->entityManager->flush();
+		}
+
 		return new ImportResult($created, $merged, $alreadyStored, $blacklisted, $unparsed);
+	}
+
+	/**
+	 * One holiday from an agent: lands on a tile exactly as a pasted line would, except that the date
+	 * counts once per agent and tile - agents read the same blogs, so the same agent repeating itself
+	 * is not a second source.
+	 */
+	public function submit(AgentAccount $agent, string $name, int $day, int $month, string $sourceUrl): SubmissionResult
+	{
+		$candidates = $this->diffService->candidates();
+		$row = $this->diffService->diff([new ParsedHoliday(0, $name, $name, $day, $month)], $candidates)[0];
+		$now = new DateTimeImmutable();
+
+		if ($row->status === HolidayDiffStatus::EXACT || $row->status === HolidayDiffStatus::FLOATING_MATCH) {
+			$this->record($agent, $name, $day, $month, $sourceUrl, SubmissionVerdict::EXISTS, null, $now);
+			return new SubmissionResult(SubmissionVerdict::EXISTS, $row->candidate?->name);
+		}
+
+		$tokens = HolidayNameMatcher::tokens($name);
+		if (self::bestMatch($tokens, $this->blacklistWithTokens()) !== null) {
+			$this->record($agent, $name, $day, $month, $sourceUrl, SubmissionVerdict::REJECTED, null, $now);
+			return new SubmissionResult(SubmissionVerdict::REJECTED);
+		}
+
+		$tiles = [];
+		foreach ($this->entityManager->getRepository(HolidayImportCandidate::class)->findAll() as $tile) {
+			$tiles[] = ['item' => $tile, 'tokens' => HolidayNameMatcher::tokens($tile->name)];
+		}
+		$tile = self::bestMatch($tokens, $tiles);
+		$verdict = SubmissionVerdict::JOINED;
+		if ($tile === null) {
+			$tile = new HolidayImportCandidate($name, $now);
+			$this->entityManager->persist($tile);
+			$this->entityManager->flush();
+			$verdict = SubmissionVerdict::CREATED;
+		}
+		if (!$this->hasContributedDate($agent, $tile, $day, $month)) {
+			$tile->addDate($day, $month);
+		}
+		$this->record($agent, $name, $day, $month, $sourceUrl, $verdict, $tile->id, $now);
+
+		$matchedName = null;
+		if ($verdict === SubmissionVerdict::JOINED) {
+			$matchedName = $tile->name;
+		}
+		return new SubmissionResult($verdict, $matchedName);
+	}
+
+	/**
+	 * How many tiles the agent contributed to are still waiting for the admin.
+	 */
+	public function pendingCount(AgentAccount $agent): int
+	{
+		$ids = $this->entityManager->createQuery(
+			'SELECT DISTINCT s.candidateId FROM ' . HolidayImportSubmission::class . ' s
+			WHERE s.agent = :agent AND s.candidateId IS NOT NULL'
+		)
+			->setParameter('agent', $agent)
+			->getSingleColumnResult();
+		if ($ids === []) {
+			return 0;
+		}
+		$candidates = $this->diffService->candidates();
+		$index = self::index($candidates);
+		$pending = 0;
+		foreach ($this->entityManager->getRepository(HolidayImportCandidate::class)->findBy(['id' => $ids]) as $tile) {
+			if ($this->evaluate($tile, $candidates, $index)->status !== ImportCandidateStatus::RESOLVED) {
+				$pending++;
+			}
+		}
+		return $pending;
+	}
+
+	/**
+	 * Where each submission stands now. A tile that still exists answers for itself; once it is gone,
+	 * the name is looked up the same way the import would - stored, rejected, or neither.
+	 *
+	 * @param list<HolidayImportSubmission> $submissions
+	 * @return array<int, SubmissionFate> by submission id
+	 */
+	public function fates(array $submissions): array
+	{
+		if ($submissions === []) {
+			return [];
+		}
+		$candidates = $this->diffService->candidates();
+		$index = self::index($candidates);
+
+		$tileIds = array_values(array_unique(array_filter(array_map(
+			fn(HolidayImportSubmission $submission) => $submission->candidateId,
+			$submissions
+		), fn(?int $id) => $id !== null)));
+		$tilesById = [];
+		if ($tileIds !== []) {
+			foreach ($this->entityManager->getRepository(HolidayImportCandidate::class)->findBy(['id' => $tileIds]) as $tile) {
+				$tilesById[$tile->id] = $tile;
+			}
+		}
+
+		$fates = [];
+		/** @var list<HolidayImportSubmission> $orphans */
+		$orphans = [];
+		foreach ($submissions as $submission) {
+			$tile = null;
+			if ($submission->candidateId !== null) {
+				$tile = $tilesById[$submission->candidateId] ?? null;
+			}
+			if ($tile === null) {
+				$orphans[] = $submission;
+				continue;
+			}
+			if ($this->evaluate($tile, $candidates, $index)->status === ImportCandidateStatus::RESOLVED) {
+				$fates[$submission->id] = SubmissionFate::ADDED;
+			} else {
+				$fates[$submission->id] = SubmissionFate::PENDING;
+			}
+		}
+
+		if ($orphans !== []) {
+			$parsed = array_map(
+				fn(HolidayImportSubmission $submission) => new ParsedHoliday(0, $submission->name, $submission->name, $submission->day, $submission->month),
+				$orphans
+			);
+			$rows = $this->diffService->diff($parsed, $candidates);
+			$blacklist = $this->blacklistWithTokens();
+			foreach ($orphans as $position => $submission) {
+				$status = $rows[$position]->status;
+				if ($status === HolidayDiffStatus::EXACT
+					|| $status === HolidayDiffStatus::FLOATING_MATCH
+					|| $status === HolidayDiffStatus::DATE_MISMATCH) {
+					$fates[$submission->id] = SubmissionFate::ADDED;
+				} elseif (self::bestMatch(HolidayNameMatcher::tokens($submission->name), $blacklist) !== null) {
+					$fates[$submission->id] = SubmissionFate::REJECTED;
+				} else {
+					$fates[$submission->id] = SubmissionFate::REMOVED;
+				}
+			}
+		}
+		return $fates;
 	}
 
 	/**
@@ -118,6 +298,7 @@ class HolidayImportService
 				$tiles[] = $tile;
 			}
 		}
+		$tiles = $this->withSubmissions($tiles);
 		usort($tiles, function (ImportTile $left, ImportTile $right): int {
 			$leftDate = $left->candidate->primaryDate() ?? ['month' => 13, 'day' => 32];
 			$rightDate = $right->candidate->primaryDate() ?? ['month' => 13, 'day' => 32];
@@ -133,7 +314,7 @@ class HolidayImportService
 	public function tile(HolidayImportCandidate $candidate): ImportTile
 	{
 		$candidates = $this->diffService->candidates();
-		return $this->evaluate($candidate, $candidates, self::index($candidates));
+		return $this->withSubmissions([$this->evaluate($candidate, $candidates, self::index($candidates))])[0];
 	}
 
 	public function remove(HolidayImportCandidate $candidate): void
@@ -296,6 +477,67 @@ class HolidayImportService
 				$this->entityManager->remove($tile);
 			}
 		}
+	}
+
+	/**
+	 * Attaches to each tile who submitted it, with one query for all of them.
+	 *
+	 * @param list<ImportTile> $tiles
+	 * @return list<ImportTile>
+	 */
+	private function withSubmissions(array $tiles): array
+	{
+		if ($tiles === []) {
+			return [];
+		}
+		$ids = array_map(fn(ImportTile $tile) => $tile->candidate->id, $tiles);
+		/** @var list<HolidayImportSubmission> $rows */
+		$rows = $this->entityManager->createQuery(
+			'SELECT s, agent, admin FROM ' . HolidayImportSubmission::class . ' s
+			LEFT JOIN s.agent agent
+			LEFT JOIN s.admin admin
+			WHERE s.candidateId IN (:ids)
+			ORDER BY s.createdAt ASC, s.id ASC'
+		)
+			->setParameter('ids', $ids)
+			->getResult();
+		$byTile = [];
+		foreach ($rows as $row) {
+			$byTile[$row->candidateId][] = $row;
+		}
+		return array_map(
+			fn(ImportTile $tile) => $tile->withSubmissions($byTile[$tile->candidate->id] ?? []),
+			$tiles
+		);
+	}
+
+	private function hasContributedDate(AgentAccount $agent, HolidayImportCandidate $tile, int $day, int $month): bool
+	{
+		$count = (int)$this->entityManager->createQuery(
+			'SELECT COUNT(s.id) FROM ' . HolidayImportSubmission::class . ' s
+			WHERE s.agent = :agent AND s.candidateId = :tile AND s.day = :day AND s.month = :month'
+		)
+			->setParameter('agent', $agent)
+			->setParameter('tile', $tile->id)
+			->setParameter('day', $day)
+			->setParameter('month', $month)
+			->getSingleScalarResult();
+		return $count > 0;
+	}
+
+	private function record(
+		AgentAccount      $agent,
+		string            $name,
+		int               $day,
+		int               $month,
+		string            $sourceUrl,
+		SubmissionVerdict $verdict,
+		?int              $candidateId,
+		DateTimeImmutable $now
+	): void
+	{
+		$this->entityManager->persist(new HolidayImportSubmission($agent, null, $name, $day, $month, $sourceUrl, $verdict, $candidateId, $now));
+		$this->entityManager->flush();
 	}
 
 	/**

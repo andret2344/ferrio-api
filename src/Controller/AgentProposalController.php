@@ -1,0 +1,144 @@
+<?php
+
+namespace App\Controller;
+
+use App\DTO\AgentProposal;
+use App\Entity\AgentAccount;
+use App\Entity\HolidayImportSubmission;
+use App\Enum\SubmissionFate;
+use App\Enum\SubmissionVerdict;
+use App\Service\Agent\AgentQuota;
+use App\Service\Import\HolidayImportService;
+use DateTimeImmutable;
+use Doctrine\ORM\EntityManagerInterface;
+use InvalidArgumentException;
+use LogicException;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+
+/**
+ * The whole of what an AI agent can do: propose a fixed holiday for the import page, and see what
+ * became of its own proposals. Nothing here stores a holiday - a proposal is a tile for the admin.
+ *
+ * Reached only through the stateless `agent` firewall (bearer token, AgentTokenHandler), which no
+ * other path uses; the panel's session never authenticates here and the token never authenticates
+ * there. The answer to a proposal is the check itself (created / joined / exists / rejected), so an
+ * agent needs no read access to the tiles to avoid duplicates.
+ */
+#[Route('/agent/proposals', name: 'agent_proposals')]
+class AgentProposalController extends AbstractController
+{
+	public const int PER_PAGE = 100;
+
+	public function __construct(
+		private readonly HolidayImportService   $importService,
+		private readonly AgentQuota             $quota,
+		private readonly EntityManagerInterface $entityManager,
+	)
+	{
+	}
+
+	#[Route('', name: '_submit', methods: ['POST'])]
+	public function submit(Request $request): JsonResponse
+	{
+		$agent = $this->agent();
+		$payload = json_decode($request->getContent(), true);
+		if (!is_array($payload)) {
+			return $this->json(['error' => 'The body must be a JSON object.'], Response::HTTP_BAD_REQUEST);
+		}
+		try {
+			$proposal = AgentProposal::fromPayload($payload);
+		} catch (InvalidArgumentException $exception) {
+			return $this->json(['error' => $exception->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
+		}
+
+		$now = new DateTimeImmutable();
+		$retryAfter = $this->quota->retryAfter($agent, $now);
+		if ($retryAfter !== null) {
+			$response = $this->json([
+				'error' => sprintf('Submission limit reached: %d per 12 hours.', $this->quota->submissionLimit($agent)),
+			], Response::HTTP_TOO_MANY_REQUESTS);
+			$response->headers->set('Retry-After', (string)$retryAfter);
+			return $response;
+		}
+		if ($this->quota->pending($agent) >= $this->quota->pendingLimit($agent)) {
+			return $this->json([
+				'error' => sprintf('Review queue full: %d of your proposals are waiting for review. Stop and try again later.', $this->quota->pendingLimit($agent)),
+			], Response::HTTP_TOO_MANY_REQUESTS);
+		}
+
+		$result = $this->importService->submit($agent, $proposal->name, $proposal->day, $proposal->month, $proposal->sourceUrl);
+
+		$body = ['verdict' => $result->verdict->value];
+		if ($result->matchedName !== null) {
+			$body['matched_name'] = $result->matchedName;
+		}
+		$body['quota'] = $this->quotaView($agent);
+		$status = Response::HTTP_OK;
+		if ($result->verdict === SubmissionVerdict::CREATED) {
+			$status = Response::HTTP_CREATED;
+		}
+		return $this->json($body, $status);
+	}
+
+	/**
+	 * The agent's own proposals only, newest first, with where each stands now.
+	 */
+	#[Route('', name: '_list', methods: ['GET'])]
+	public function list(Request $request): JsonResponse
+	{
+		$agent = $this->agent();
+		$page = max(1, $request->query->getInt('page', 1));
+		$repository = $this->entityManager->getRepository(HolidayImportSubmission::class);
+		/** @var list<HolidayImportSubmission> $submissions */
+		$submissions = $repository->findBy(
+			['agent' => $agent],
+			['createdAt' => 'DESC', 'id' => 'DESC'],
+			self::PER_PAGE,
+			($page - 1) * self::PER_PAGE
+		);
+		$fates = $this->importService->fates($submissions);
+
+		return $this->json([
+			'proposals' => array_map(fn(HolidayImportSubmission $submission) => [
+				'name' => $submission->name,
+				'day' => $submission->day,
+				'month' => $submission->month,
+				'source_url' => $submission->sourceUrl,
+				'verdict' => $submission->verdict->value,
+				'status' => ($fates[$submission->id] ?? SubmissionFate::REMOVED)->value,
+				'submitted_at' => $submission->createdAt->format(DATE_ATOM),
+			], $submissions),
+			'page' => $page,
+			'per_page' => self::PER_PAGE,
+			'total' => $repository->count(['agent' => $agent]),
+			'quota' => $this->quotaView($agent),
+		]);
+	}
+
+	/**
+	 * @return array<string, int>
+	 */
+	private function quotaView(AgentAccount $agent): array
+	{
+		return [
+			'submissions_left' => $this->quota->submissionsLeft($agent, new DateTimeImmutable()),
+			'submission_limit' => $this->quota->submissionLimit($agent),
+			'pending' => $this->quota->pending($agent),
+			'pending_limit' => $this->quota->pendingLimit($agent),
+		];
+	}
+
+	private function agent(): AgentAccount
+	{
+		$user = $this->getUser();
+		if (!$user instanceof AgentAccount) {
+			// Unreachable while the firewall and access_control hold; refuse rather than guess.
+			throw new LogicException('The agent endpoints require an agent account.');
+		}
+		return $user;
+	}
+}

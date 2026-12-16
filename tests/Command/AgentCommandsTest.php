@@ -1,0 +1,110 @@
+<?php
+
+namespace App\Tests\Command;
+
+use App\Entity\AgentAccount;
+use App\Repository\AgentAccountRepository;
+use App\Security\AgentToken;
+use Liip\TestFixturesBundle\Services\DatabaseToolCollection;
+use Liip\TestFixturesBundle\Services\DatabaseTools\AbstractDatabaseTool;
+use Override;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Tester\CommandTester;
+
+class AgentCommandsTest extends KernelTestCase
+{
+	private Application $application;
+	private AgentAccountRepository $accounts;
+	private AbstractDatabaseTool $databaseTool;
+
+	#[Override]
+	protected function setUp(): void
+	{
+		parent::setUp();
+		$kernel = self::bootKernel();
+		$this->databaseTool = static::getContainer()->get(DatabaseToolCollection::class)->get();
+		$this->databaseTool->loadFixtures([]);
+		$this->application = new Application($kernel);
+		$this->accounts = static::getContainer()->get(AgentAccountRepository::class);
+	}
+
+	#[Override]
+	protected function tearDown(): void
+	{
+		parent::tearDown();
+		unset($this->databaseTool);
+	}
+
+	public function testCreatePrintsATokenOnceAndStoresOnlyItsHash(): void
+	{
+		$tester = $this->execute('app:agent:create', ['name' => 'dot', '--submissions' => '10']);
+
+		self::assertSame(Command::SUCCESS, $tester->getStatusCode());
+		$token = self::token($tester->getDisplay());
+		$account = $this->accounts->findOneByName('dot');
+		self::assertInstanceOf(AgentAccount::class, $account);
+		self::assertSame(AgentToken::hash($token), $account->tokenHash);
+		self::assertSame(10, $account->submissionLimit);
+		self::assertNull($account->pendingLimit);
+		self::assertSame([AgentAccount::ROLE], $account->getRoles());
+	}
+
+	public function testCreateRefusesABadOrTakenName(): void
+	{
+		self::assertSame(Command::FAILURE, $this->execute('app:agent:create', ['name' => 'Dot Agent'])->getStatusCode());
+		$this->execute('app:agent:create', ['name' => 'dot']);
+		self::assertSame(Command::FAILURE, $this->execute('app:agent:create', ['name' => 'dot'])->getStatusCode());
+	}
+
+	public function testRotateReplacesTheToken(): void
+	{
+		$old = self::token($this->execute('app:agent:create', ['name' => 'dot'])->getDisplay());
+		$new = self::token($this->execute('app:agent:rotate', ['name' => 'dot'])->getDisplay());
+
+		self::assertNotSame($old, $new);
+		self::assertNull($this->accounts->findOneByTokenHash(AgentToken::hash($old)));
+		self::assertNotNull($this->accounts->findOneByTokenHash(AgentToken::hash($new)));
+	}
+
+	public function testDisableAndEnable(): void
+	{
+		$this->execute('app:agent:create', ['name' => 'dot']);
+
+		$this->execute('app:agent:disable', ['name' => 'dot']);
+		self::assertTrue($this->accounts->findOneByName('dot')?->disabled);
+
+		$this->execute('app:agent:enable', ['name' => 'dot']);
+		self::assertFalse($this->accounts->findOneByName('dot')?->disabled);
+	}
+
+	public function testLimitsChangeAndReset(): void
+	{
+		$this->execute('app:agent:create', ['name' => 'dot', '--pending' => '50']);
+
+		$tester = $this->execute('app:agent:limits', ['name' => 'dot', '--submissions' => '5', '--pending' => 'default']);
+
+		self::assertSame(Command::SUCCESS, $tester->getStatusCode());
+		$account = $this->accounts->findOneByName('dot');
+		self::assertSame(5, $account?->submissionLimit);
+		self::assertNull($account?->pendingLimit);
+		self::assertSame(Command::FAILURE, $this->execute('app:agent:limits', ['name' => 'dot', '--pending' => '0'])->getStatusCode());
+	}
+
+	/**
+	 * @param array<string, string> $input
+	 */
+	private function execute(string $command, array $input): CommandTester
+	{
+		$tester = new CommandTester($this->application->find($command));
+		$tester->execute($input);
+		return $tester;
+	}
+
+	private static function token(string $display): string
+	{
+		self::assertSame(1, preg_match('/(' . preg_quote(AgentToken::PREFIX, '/') . '[A-Za-z0-9_-]+)/', $display, $match));
+		return $match[1];
+	}
+}

@@ -3,6 +3,7 @@
 namespace App\Controller;
 
 use App\DTO\ImportTile;
+use App\Entity\AdminUser;
 use App\Entity\HolidayBlacklistEntry;
 use App\Entity\HolidayImportCandidate;
 use App\Enum\BlacklistReason;
@@ -77,7 +78,11 @@ class AdminImportController extends AbstractController
 			return $this->redirectToRoute('admin_import');
 		}
 
-		$this->addFlash(self::RESULT_FLASH, $this->importService->import($text)->toArray());
+		$pastedBy = $this->getUser();
+		if (!$pastedBy instanceof AdminUser) {
+			$pastedBy = null;
+		}
+		$this->addFlash(self::RESULT_FLASH, $this->importService->import($text, $pastedBy)->toArray());
 		return $this->redirectToRoute('admin_import');
 	}
 
@@ -291,7 +296,56 @@ class AdminImportController extends AbstractController
 			'verifiedAt' => $candidate->verifiedAt,
 			'addQuery' => $addQuery,
 			'addFloatingQuery' => $addFloatingQuery,
+			'contributors' => self::contributors($tile),
+			'submittedSources' => self::submittedSources($tile),
 		];
+	}
+
+	/**
+	 * Who handed the import this holiday, each once, in the order they first did: agents by their
+	 * account name, admins by username (a paste). Tiles from before submissions were recorded have none.
+	 *
+	 * @return list<array{name: string, kind: string, count: int}>
+	 */
+	private static function contributors(ImportTile $tile): array
+	{
+		$contributors = [];
+		foreach ($tile->submissions as $submission) {
+			if ($submission->agent !== null) {
+				$key = 'agent:' . $submission->agent->name;
+				$entry = ['name' => $submission->agent->name, 'kind' => 'agent', 'count' => 0];
+			} elseif ($submission->admin !== null) {
+				$key = 'admin:' . $submission->admin->username;
+				$entry = ['name' => $submission->admin->username, 'kind' => 'admin', 'count' => 0];
+			} else {
+				continue;
+			}
+			$contributors[$key] ??= $entry;
+			$contributors[$key]['count']++;
+		}
+		return array_values($contributors);
+	}
+
+	/**
+	 * The pages agents said they found the holiday on, each once. Shown as links for the admin to open,
+	 * never prefilled into the new holiday: an agent naming a page is no proof the page says so.
+	 *
+	 * @return list<array{url: string, by: string}>
+	 */
+	private static function submittedSources(ImportTile $tile): array
+	{
+		$sources = [];
+		foreach ($tile->submissions as $submission) {
+			if ($submission->sourceUrl === null || isset($sources[$submission->sourceUrl])) {
+				continue;
+			}
+			$by = '';
+			if ($submission->agent !== null) {
+				$by = $submission->agent->name;
+			}
+			$sources[$submission->sourceUrl] = ['url' => $submission->sourceUrl, 'by' => $by];
+		}
+		return array_values($sources);
 	}
 
 	/**

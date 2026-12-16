@@ -6,7 +6,7 @@ namespace App\DTO;
  * A Polish holiday name already in the database, with its match tokens precomputed.
  *
  * The tokens are cached on the object because the diff is an N x M comparison (pasted lines x
- * stored holidays) and re-tokenising a stored name for every pasted line is the one thing that
+ * stored holidays) and re-tokenizing a stored name for every pasted line is the one thing that
  * would make the command slow.
  *
  * `day` / `month` are null for floating holidays, whose date is computed per year.
