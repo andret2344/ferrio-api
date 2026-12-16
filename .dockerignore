@@ -21,7 +21,6 @@
 /.env.test
 /phpunit.dist.xml
 /compose.yaml
-/compose.dev.yaml
 /secrets.env.dist
 /docker/deploy.sh
 *.md

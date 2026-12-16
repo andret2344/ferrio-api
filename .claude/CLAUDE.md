@@ -27,9 +27,9 @@ yarn build        # production
 yarn dev          # development
 yarn watch        # development with watch
 
-# Local database: MySQL in Docker on 127.0.0.1:3306, matching production's version (compose.dev.yaml).
+# Local database: MySQL in Docker on 127.0.0.1:3306, matching production's version (compose.yaml).
 # Every project's dev database uses host port 3306 - stop the others first.
-docker compose -f compose.dev.yaml up -d
+docker compose -f compose.yaml up -d
 
 # Doctrine migrations
 php bin/console doctrine:migrations:migrate
@@ -109,8 +109,8 @@ Breaking one of these is a bug, whatever the tests say:
 
 - PHP 8.5 property hooks and `private(set)` visibility are used in entities.
 - Doctrine mapping uses PHP 8 attributes (not XML/YAML).
-- Avoid ternary expressions (`?:`) in PHP — prefer `if`/`else` blocks for clarity. Simple one-liners
-  (a single condition assigning or returning, fits cleanly on one line) are the allowed exception, as
+- Avoid ternary expressions (`?:`) in PHP — prefer `if`/`else` blocks for clarity. Simple one-liners (a single condition
+  assigning or returning, fits cleanly on one line) are the allowed exception, as
   are Twig inline ternaries inside template attributes where `{% if %}` would be unwieldy. Avoid nested
   or multi-condition ternaries even when they fit on a line.
 - All JSON keys in admin internal APIs (`/admin/api/*`) and JSON embedded in Twig templates (data-* blobs and
@@ -157,6 +157,7 @@ Rules in `.claude/rules/` load when their files are touched:
 - `deploy.md` - Docker deploy and what it requires of code.
 
 ## Keeping this file current
+
 When you notice that this file or anything under `.claude/` is out of date (a command that
 no longer works, a moved file, a new module, a changed convention), update it in the same
 session and mention the change. Put new knowledge where it loads only when needed: about one
