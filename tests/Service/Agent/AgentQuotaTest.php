@@ -112,6 +112,29 @@ class AgentQuotaTest extends KernelTestCase
 		self::assertSame(2, $this->quota->submissionsLeft($agent, $this->now));
 	}
 
+	public function testOnlyAcceptedSubmissionsUseUpTheLimit(): void
+	{
+		$agent = $this->agent('dot', 2);
+		$this->submittedWithVerdictHoursAgo($agent, SubmissionVerdict::EXISTS, 3, 2);
+		$this->submittedWithVerdictHoursAgo($agent, SubmissionVerdict::REJECTED, 1);
+		$this->submittedWithVerdictHoursAgo($agent, SubmissionVerdict::CREATED, 4);
+
+		self::assertSame(1, $this->quota->submissionsLeft($agent, $this->now));
+		self::assertNull($this->quota->retryAfter($agent, $this->now));
+		self::assertNull($this->quota->runawayRetryAfter($agent, $this->now));
+	}
+
+	public function testRunawayBackstopCountsEveryVerdict(): void
+	{
+		$agent = $this->agent('dot', 1);
+		$this->submittedWithVerdictHoursAgo($agent, SubmissionVerdict::EXISTS, 11, 9, 8, 7, 6, 5, 4, 3, 2, 1);
+
+		self::assertSame(1, $this->quota->submissionsLeft($agent, $this->now));
+		self::assertSame(AgentQuota::RUNAWAY_FACTOR, $this->quota->runawayLimit($agent));
+		// The one from 11 hours ago leaves the window in one hour.
+		self::assertSame(3600, $this->quota->runawayRetryAfter($agent, $this->now));
+	}
+
 	public function testPendingCountsOnlyTilesStillWaitingForReview(): void
 	{
 		$agent = $this->agent('dot');
@@ -145,10 +168,15 @@ class AgentQuotaTest extends KernelTestCase
 
 	private function submittedHoursAgo(AgentAccount $agent, float ...$hours): void
 	{
+		$this->submittedWithVerdictHoursAgo($agent, SubmissionVerdict::JOINED, ...$hours);
+	}
+
+	private function submittedWithVerdictHoursAgo(AgentAccount $agent, SubmissionVerdict $verdict, float ...$hours): void
+	{
 		foreach ($hours as $ago) {
 			$at = $this->now->modify(sprintf('-%d seconds', (int)round($ago * 3600)));
 			$this->entityManager->persist(new HolidayImportSubmission(
-				$agent, null, 'Dzień Kota', 17, 2, 'https://example.com', SubmissionVerdict::JOINED, null, $at
+				$agent, null, 'Dzień Kota', 17, 2, 'https://example.com', $verdict, null, $at
 			));
 		}
 		$this->entityManager->flush();

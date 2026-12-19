@@ -109,14 +109,15 @@ Każdy błąd to JSON: `{"error": "..."}`.
 | 422                   | Pole jest niepoprawne; `error` zaczyna się od nazwy pola (`source_url: ...`). | Popraw to pole i wyślij raz jeszcze. Jeśli nie umiesz go poprawić, pomiń święto. Nie liczy się do limitu. |
 | 400                   | Treść żądania nie jest obiektem JSON.                                         | Popraw żądanie.                                                                                           |
 | 401                   | Brak tokenu, zły token albo konto wyłączone.                                  | Przerwij i powiedz użytkownikowi. Nie ponawiaj.                                                           |
-| 429 z `Retry-After`   | Limit zgłoszeń: 30 na kroczące 12 godzin.                                     | Zakończ ten przebieg. Nagłówek podaje, za ile sekund zmieści się kolejne.                                 |
+| 429 z `Retry-After`   | Limit zgłoszeń: 30 przyjętych na kroczące 12 godzin albo 300 dowolnych.       | Zakończ ten przebieg. Nagłówek podaje, za ile sekund zmieści się kolejne.                                 |
 | 429 bez `Retry-After` | Kolejka przeglądu pełna: 200 twoich zgłoszeń czeka na przegląd.               | Zakończ przebieg i powiedz użytkownikowi. Zwolni się dopiero, gdy administrator je przejrzy.              |
 | 404, 405              | Zły adres albo metoda.                                                        | Porównaj żądanie z tymi instrukcjami.                                                                     |
 | 500                   | Błąd serwera.                                                                 | Przerwij i powiedz użytkownikowi.                                                                         |
 
-Każde wysłane zgłoszenie liczy się do limitu 12 godzin - także `exists`, `joined` i `rejected`; nie
-liczą się tylko odpowiedzi 422. Pilnuj `quota.submissions_left` w każdej odpowiedzi i planuj przebieg
-pod nie.
+Do limitu 12 godzin liczą się tylko zgłoszenia przyjęte: `created` i `joined`. `exists` i `rejected`
+go nie zużywają, ale nie traktuj tego jako zaproszenia do zgadywania: wszystkie zgłoszenia, każdy
+werdykt, mają osobny bezpiecznik - dziesięciokrotność limitu (300) na 12 godzin. Odpowiedzi 422 nie
+liczą się nigdzie. Pilnuj `quota.submissions_left` w każdej odpowiedzi i planuj przebieg pod nie.
 
 ## Twoje zgłoszenia
 

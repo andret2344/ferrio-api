@@ -8,6 +8,7 @@ use App\Entity\HolidayBlacklistEntry;
 use App\Entity\HolidayImportCandidate;
 use App\Enum\BlacklistReason;
 use App\Security\AgentToken;
+use App\Service\Agent\AgentQuota;
 use App\Tests\Fixture\AdminUserFixture;
 use App\Tests\Fixture\CountryFixture;
 use App\Tests\Fixture\FixedHolidayFixture;
@@ -260,7 +261,7 @@ class AgentProposalControllerTest extends WebTestCase
 		$this->entityManager->flush();
 
 		$this->submit(['name' => 'Dzień Kota', 'day' => 17, 'month' => 2, 'source_url' => self::SOURCE]);
-		// A duplicate counts too, or an agent looping on one holiday would never stop.
+		// Joining a tile is accepted too, so it counts.
 		$this->submit(['name' => 'Dzień Kota', 'day' => 17, 'month' => 2, 'source_url' => self::SOURCE]);
 		$this->submit(['name' => 'Dzień Psa', 'day' => 1, 'month' => 7, 'source_url' => self::SOURCE]);
 
@@ -269,6 +270,39 @@ class AgentProposalControllerTest extends WebTestCase
 		self::assertGreaterThan(12 * 3600 - 60, $retryAfter);
 		self::assertLessThanOrEqual(12 * 3600, $retryAfter);
 		self::assertCount(1, $this->tiles());
+	}
+
+	public function testExistsDoesNotUseUpTheLimit(): void
+	{
+		$this->agent->setLimits(1, null);
+		$this->entityManager->flush();
+
+		$this->submit(['name' => 'Dzień Liczby Pi', 'day' => 14, 'month' => 3, 'source_url' => self::SOURCE]);
+		$body = $this->submit(['name' => 'Dzień Liczby Pi', 'day' => 14, 'month' => 3, 'source_url' => self::SOURCE]);
+		self::assertSame('exists', $body['verdict']);
+		self::assertSame(1, $body['quota']['submissions_left']);
+
+		$body = $this->submit(['name' => 'Dzień Kota', 'day' => 17, 'month' => 2, 'source_url' => self::SOURCE]);
+
+		self::assertResponseStatusCodeSame(201);
+		self::assertSame(0, $body['quota']['submissions_left']);
+	}
+
+	public function testRunawayBackstopStopsAnAgentLoopingOnDuplicates(): void
+	{
+		$this->agent->setLimits(1, null);
+		$this->entityManager->flush();
+
+		for ($i = 0; $i < AgentQuota::RUNAWAY_FACTOR; $i++) {
+			$this->submit(['name' => 'Dzień Liczby Pi', 'day' => 14, 'month' => 3, 'source_url' => self::SOURCE]);
+			self::assertResponseStatusCodeSame(200);
+		}
+		$body = $this->submit(['name' => 'Dzień Kota', 'day' => 17, 'month' => 2, 'source_url' => self::SOURCE]);
+
+		self::assertResponseStatusCodeSame(429);
+		self::assertStringStartsWith('Request limit reached', $body['error']);
+		self::assertNotNull($this->client->getResponse()->headers->get('Retry-After'));
+		self::assertCount(0, $this->tiles());
 	}
 
 	public function testFullReviewQueueStopsTheAgent(): void

@@ -21,7 +21,7 @@ class AgentLimitsCommand extends AbstractAgentCommand
 	{
 		$this
 			->addArgument('name', InputArgument::REQUIRED, 'The agent account')
-			->addOption('submissions', null, InputOption::VALUE_REQUIRED, 'Submissions per 12 hours, or "default"')
+			->addOption('submissions', null, InputOption::VALUE_REQUIRED, 'Accepted submissions per 12 hours, or "default"')
 			->addOption('pending', null, InputOption::VALUE_REQUIRED, 'Unreviewed tiles allowed at once, or "default"');
 	}
 
@@ -47,7 +47,7 @@ class AgentLimitsCommand extends AbstractAgentCommand
 		$this->entityManager->flush();
 
 		$io->writeln(sprintf(
-			'"%s": %d submissions per 12 hours%s, %d pending%s.',
+			'"%s": %d accepted submissions per 12 hours%s, %d pending%s.',
 			$account->name,
 			$submissions ?? AgentQuota::DEFAULT_SUBMISSIONS,
 			self::defaultMark($submissions),

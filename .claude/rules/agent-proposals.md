@@ -49,8 +49,10 @@ Rules the code relies on:
 - An agent's date counts on a tile once per agent and tile; agents copy the same blogs.
 - Verdicts: `created` (201), `joined`, `exists`, `rejected` (200); "rejected" never reveals the
   blacklist comment.
-- Limits from the DB (`AgentQuota`), overridable per account: 30 submissions per rolling 12 h (every
-  recorded submission counts, 422s do not) -> 429 + `Retry-After`; 200 pending tiles -> 429 "queue
-  full". No `symfony/rate-limiter`.
+- Limits from the DB (`AgentQuota`), overridable per account: 30 accepted submissions (`created`,
+  `joined`) per rolling 12 h -> 429 + `Retry-After`; `exists`/`rejected` cost the admin nothing and do
+  not count. Backstop: `RUNAWAY_FACTOR` (10) x that limit of submissions of any verdict -> 429 +
+  `Retry-After` "Request limit", so an agent looping on duplicates still stops. 422s count nowhere.
+  200 pending tiles -> 429 "queue full". No `symfony/rate-limiter`.
 - `AgentProposal` validates input as hostile: http(s) URL without credentials (a `javascript:` URL
   would become a live link in the panel), no `\p{C}` characters in the name, ints for day/month.
