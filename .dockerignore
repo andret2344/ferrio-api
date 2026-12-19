@@ -22,5 +22,7 @@
 /phpunit.dist.xml
 /compose.yaml
 /secrets.env.dist
+/docker/compose.prod.yaml
 /docker/deploy.sh
+/docker/backup-ferrio.sh
 *.md

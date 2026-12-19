@@ -1,0 +1,77 @@
+# Production stack, see DEPLOY.md. It lives on the server in /opt/docker-images/ferrio-api next to
+# secrets.env, db.env and deploy.sh, and pulls prebuilt images from GHCR - no source checkout and no
+# build toolchain on the box. Copy it there again whenever it changes in the repository; a deploy
+# does not ship it.
+#
+# MySQL is part of the stack: the `database` service, data in the `database_data` volume. The app
+# reaches it as host `database` on the compose network. db.env (root-only, not in the repository)
+# holds MYSQL_ROOT_PASSWORD, MYSQL_DATABASE, MYSQL_USER and MYSQL_PASSWORD - the last two must match
+# DATABASE_URL in secrets.env.
+#
+# IMAGE_TAG is the commit SHA of the release. deploy.sh writes it into .env next to this file, so a
+# manual `docker compose up -d` keeps the release that is running instead of floating to another.
+
+# Pinned rather than taken from the directory name: volume names and the Compose labels
+# backup-ferrio.sh finds the database container by both depend on it.
+name: ferrio-api
+
+services:
+  php:
+    image: ghcr.io/andret2344/ferrio-api-php:${IMAGE_TAG:?IMAGE_TAG is not set - deploy through deploy.sh}
+    restart: unless-stopped
+    depends_on:
+      database:
+        condition: service_healthy
+    environment:
+      APP_ENV: prod
+      APP_DEBUG: "0"
+    env_file:
+      - secrets.env
+    volumes:
+      - sessions:/app/var/sessions
+      - logs:/app/var/log
+      # Firebase service account, when FIREBASE_CREDENTIALS points at a file (see secrets.env.dist).
+      # - /opt/docker-images/ferrio-api/firebase.json:/run/secrets/firebase.json:ro
+
+  nginx:
+    image: ghcr.io/andret2344/ferrio-api-nginx:${IMAGE_TAG:?IMAGE_TAG is not set - deploy through deploy.sh}
+    restart: unless-stopped
+    depends_on:
+      - php
+    # Loopback only: Apache on the host is the sole way in. Port 8080 is taken by huntloop-api.
+    ports:
+      - "127.0.0.1:8081:8080"
+
+  database:
+    # Pinned to the patch release: deploy.sh runs `docker compose pull`, and a floating tag would
+    # let a deploy restart the database on a new MySQL version nobody chose.
+    image: mysql:9.7.4
+    restart: unless-stopped
+    env_file:
+      - db.env
+    environment:
+      # The host MySQL ran on the system zone, so NOW() and friends keep returning Berlin time.
+      TZ: Europe/Berlin
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    # Loopback only, for admin access over an SSH tunnel (DataGrip, mysql CLI). Port 3307 is taken
+    # by daily-quote-db.
+    ports:
+      - "127.0.0.1:3308:3306"
+    volumes:
+      - database_data:/var/lib/mysql
+
+volumes:
+  # Admin sessions survive a deploy, so replacing the container does not log anyone out.
+  sessions:
+  # reports.log (rejected report POSTs, kept for abuse stats) is a file, not stderr, so it needs a
+  # home that outlives the container. Every other log goes to stderr and `docker compose logs`.
+  logs:
+  database_data:

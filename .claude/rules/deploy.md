@@ -14,11 +14,12 @@ paths:
 
 ## Deploy
 
-Production is a Docker Compose stack (`Dockerfile`, `compose.yaml`): php-fpm and nginx images from GHCR
-behind host Apache, MySQL on the host reached through its unix socket. `DEPLOY.md` is the deploy guide,
-`docs/database-migrations.md` the procedure for every schema change (with a catalog of changes and their
-expand/contract phases), `docs/docker-cutover.md` the one-time switch from mod_php, which doubles as the
-server setup. CI publishes releases but never deploys: on every push to `main` the `image` job `needs:`
+Production is a Docker Compose stack (`Dockerfile`, `docker/compose.prod.yaml` - installed on the server as
+`/opt/docker-images/ferrio-api/compose.yaml`; the root `compose.yaml` is only the local dev database): php-fpm
+and nginx images from GHCR behind host Apache, and MySQL 9.7 as the stack's own `database` service (data in
+the `database_data` volume, credentials in the server-only `db.env`). `DEPLOY.md` is the deploy guide
+(its "Server from scratch" section is the full server setup), `docs/database-migrations.md` the procedure
+for every schema change (with a catalog of changes and their expand/contract phases). CI publishes releases but never deploys: on every push to `main` the `image` job `needs:`
 every check, builds both images tagged with the commit SHA and prints the deploy command on the run's
 summary page. GitHub holds no key to the server - the deploy is
 `sudo /opt/docker-images/ferrio-api/deploy.sh <sha>` run by hand there. Every Docker stack on the VPS lives

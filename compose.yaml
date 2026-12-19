@@ -1,5 +1,6 @@
-# Local development database. NOT the production stack (compose.yaml), and never layered onto it:
-# start it explicitly with `docker compose -f compose.yaml up -d`. PHP runs on the host
+# Local development database, never the production stack: production's compose.yaml lives only on the
+# server in /opt/docker-images/ferrio-api. Start this one explicitly with
+# `docker compose -f compose.yaml up -d`. PHP runs on the host
 # (`symfony serve`), so only MySQL lives here.
 #
 # The version follows production's MySQL, so a query that fails there fails here first. Host port

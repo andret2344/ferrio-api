@@ -27,7 +27,8 @@ yarn build        # production
 yarn dev          # development
 yarn watch        # development with watch
 
-# Local database: MySQL in Docker on 127.0.0.1:3306, matching production's version (compose.yaml).
+# Local database: MySQL in Docker on 127.0.0.1:3306 (compose.yaml), the same version as production's
+# stack (docker/compose.prod.yaml).
 # Every project's dev database uses host port 3306 - stop the others first.
 docker compose -f compose.yaml up -d
 
@@ -95,16 +96,6 @@ Breaking one of these is a bug, whatever the tests say:
 - `FirebaseUserLookup` - Firebase UID to name/e-mail/avatar; `BanService::getBanInfo` - who may report and vote.
 - `AdminNavRuntime` - sidebar badge counts.
 
-## Testing
-
-- Tests extend `WebTestCase` and use `Liip\TestFixturesBundle` with `DAMA\DoctrineTestBundle` for transactional test
-  isolation.
-- Fixtures live in `tests/Fixture/` and are loaded per-test in `setUp()`.
-- `TestUtilTrait` provides `request()` and `getFixture()` helpers used across all controller tests.
-- Test environment uses SQLite in-memory (configured in `.env.test`).
-- Admin tests sign in with `$this->client->loginUser($admin)`; an unauthenticated `/admin/*` request is a 302 to
-  `/`, not a 401 (details in `rules/admin-auth.md`).
-
 ## Key Conventions
 
 - PHP 8.5 property hooks and `private(set)` visibility are used in entities.
@@ -126,15 +117,8 @@ Breaking one of these is a bug, whatever the tests say:
   or em-dash `—`.
 - Frontend uses Webpack Encore with TypeScript and Bootstrap 5 / MDB UI Kit. Icons: Bootstrap Icons, Unicons, Font
   Awesome 5.
-- TypeScript conventions:
-    - Always use single-quoted string literals (no double quotes, no backticks unless interpolation is needed).
-    - Always use template-literal interpolation (`` `${a} ${b}` ``) over string concatenation with `+`.
-    - Always use curly braces for one-line `if`/`else`/`for`/`while` bodies — never the brace-less form.
-    - Prefer named `function` declarations over `const` arrow functions for top-level/module functions. Arrow functions
-      are fine when passed as an argument (callbacks, handlers, array methods).
-    - Prefer `element.dataset.foo` over `element.getAttribute('data-foo')` when reading `data-*` attributes.
-    - Mark all interface properties `readonly` by default. Interfaces describe shapes that are passed around, not
-      mutable state — if a property genuinely needs to be reassigned, model the mutability on a class instead.
+- TypeScript conventions (single quotes, template literals, braces, named functions, `dataset`, `readonly`
+  interface properties) are in `rules/typescript.md`.
 - CI runs on GitHub Actions (`.github/workflows/ci.yml`): PHPUnit on PHP 8.5, the contract-fixture and
   destructive-migration checks, and - on a push to `main` only - the image build (see `rules/deploy.md`).
 - Composer is at `C:\Tools\php85-ts\composer.bat` (not on PATH in bash).
@@ -155,6 +139,8 @@ Rules in `.claude/rules/` load when their files are touched:
 - `holiday-import.md` - `app:holiday:diff` and the import page.
 - `agent-proposals.md` - `/agent/*`, agent accounts and limits.
 - `deploy.md` - Docker deploy and what it requires of code.
+- `testing.md` - test base classes, fixtures, the SQLite test database.
+- `typescript.md` - TypeScript conventions for `assets/`.
 
 ## Keeping this file current
 

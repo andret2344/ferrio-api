@@ -5,8 +5,7 @@
 #   sudo /opt/docker-images/ferrio-api/deploy.sh <full commit sha>
 # A rollback is the same command with an older SHA.
 #
-# This file must keep LF line endings (.gitattributes pins every file to LF): with CRLF, bash fails
-# on the first line.
+# This file must keep LF line endings (see .gitattributes): with CRLF, bash fails on the first line.
 
 set -euo pipefail
 
@@ -47,8 +46,8 @@ elif [ "$check_status" -eq 1 ] && grep -q 'Out-of-date!' <<< "$check_output"; th
     mkdir -p backups
     dump="backups/$(date -u +%Y%m%dT%H%M%SZ)-${tag:0:8}.sql.gz"
     echo "Pending migrations - dumping $DB_NAME to $dump"
-    # Triggers are dumped by default. --no-tablespaces spares the app user the PROCESS privilege.
-    mysqldump --defaults-extra-file=./backup.cnf --single-transaction --no-tablespaces "$DB_NAME" | gzip > "$dump"
+    # The dump runs inside the database container, as root, with the password from db.env.
+    docker compose exec -T database sh -c 'exec mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction --routines --triggers --events --hex-blob --set-gtid-purged=OFF "$1"' sh "$DB_NAME" | gzip > "$dump"
 
     echo "Running migrations"
     docker compose run --rm --no-deps -T php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration

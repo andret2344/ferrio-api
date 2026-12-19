@@ -87,7 +87,7 @@ For anything beyond adding a column - a data change, a type change, a big table 
 migration against a **copy of production**. On the server:
 
 ```bash
-sudo sh -c 'cd /opt/docker-images/ferrio-api && mysqldump --defaults-extra-file=./backup.cnf --single-transaction --no-tablespaces <db> | gzip > /tmp/ferrio-copy.sql.gz'
+cd /opt/docker-images/ferrio-api && sudo docker compose exec -T database sh -c 'exec mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction --routines --triggers --events --hex-blob --set-gtid-purged=OFF <db>' | gzip > /tmp/ferrio-copy.sql.gz
 ```
 
 On your machine:
@@ -162,7 +162,7 @@ change. The job is red.
    And compare the affected table with what the migration wanted:
 
    ```bash
-   cd /opt/docker-images/ferrio-api && mysql --defaults-extra-file=./backup.cnf <db> -e "SHOW CREATE TABLE <table>\G"
+   cd /opt/docker-images/ferrio-api && sudo docker compose exec -T database sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD" <db> -e "SHOW CREATE TABLE <table>\G"'
    ```
 3. With one table per migration (rule 2) the failed statement was the only one, and nothing was
    applied - go to 4. Otherwise, undo the statements that did run, by hand, until the table matches
@@ -177,7 +177,7 @@ repaired by hand. It loses everything written between the dump and the restore (
 API traffic counters), so prefer the manual repair:
 
 ```bash
-cd /opt/docker-images/ferrio-api && gunzip -c backups/<newest file>.sql.gz | mysql --defaults-extra-file=./backup.cnf <db>
+cd /opt/docker-images/ferrio-api && sudo gunzip -c backups/<newest file>.sql.gz | sudo docker compose exec -T database sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD" <db>'
 ```
 
 ### The migration worked, the new release is broken
