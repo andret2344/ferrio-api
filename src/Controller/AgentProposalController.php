@@ -58,11 +58,17 @@ class AgentProposalController extends AbstractController
 		$now = new DateTimeImmutable();
 		$retryAfter = $this->quota->retryAfter($agent, $now);
 		if ($retryAfter !== null) {
-			$response = $this->json([
-				'error' => sprintf('Submission limit reached: %d per 12 hours.', $this->quota->submissionLimit($agent)),
-			], Response::HTTP_TOO_MANY_REQUESTS);
-			$response->headers->set('Retry-After', (string)$retryAfter);
-			return $response;
+			return $this->tooMany(
+				sprintf('Submission limit reached: %d accepted per 12 hours.', $this->quota->submissionLimit($agent)),
+				$retryAfter
+			);
+		}
+		$runawayRetryAfter = $this->quota->runawayRetryAfter($agent, $now);
+		if ($runawayRetryAfter !== null) {
+			return $this->tooMany(
+				sprintf('Request limit reached: %d submissions of any verdict per 12 hours.', $this->quota->runawayLimit($agent)),
+				$runawayRetryAfter
+			);
 		}
 		if ($this->quota->pending($agent) >= $this->quota->pendingLimit($agent)) {
 			return $this->json([
@@ -130,6 +136,13 @@ class AgentProposalController extends AbstractController
 			'pending' => $this->quota->pending($agent),
 			'pending_limit' => $this->quota->pendingLimit($agent),
 		];
+	}
+
+	private function tooMany(string $error, int $retryAfter): JsonResponse
+	{
+		$response = $this->json(['error' => $error], Response::HTTP_TOO_MANY_REQUESTS);
+		$response->headers->set('Retry-After', (string)$retryAfter);
+		return $response;
 	}
 
 	private function agent(): AgentAccount
