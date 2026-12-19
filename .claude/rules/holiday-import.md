@@ -95,7 +95,8 @@ fit in one HTTP request. The prompt (`config/prompts/verify_system.txt`) grades 
 independence** of the sources, not their count, because holiday blogs copy one another. Each source in the stored
 verdict is flagged `searched` when the web search really returned that page (`WebSearchResults`, same reason as in
 the generator: the answer carries no citations); the others - URLs the model wrote down without finding them - render
-as "unconfirmed". The verifier is injected into the `verify` action only, so the other pages never build an HTTP
+as "unconfirmed". The action releases the session after the CSRF check and before calling the verifier, as the generator does
+(`rules/holiday-detail.md`); otherwise a batch of checks runs one at a time and blocks the panel. The verifier is injected into the `verify` action only, so the other pages never build an HTTP
 client. Tile actions answer `{html}` - the tile re-rendered from `admin/import/_tile.html.twig`, or `null` when it
 is gone - and `assets/holidayImport.ts` only swaps it in.
 

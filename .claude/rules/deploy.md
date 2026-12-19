@@ -45,4 +45,8 @@ Consequences for code:
 - `when@prod` in `framework.yaml` trusts `PRIVATE_SUBNETS` as proxies (Apache + nginx in front of php-fpm)
   and keeps sessions in `var/sessions`, a named volume, so a deploy does not log the admin out. `var/log`
   is a volume too, for `reports.log`; every other log goes to stderr.
+- php-fpm runs two pools (`docker/php/zz-ferrio-pools.conf`): `www` (port 9000, `/v<N>/` only) and `admin`
+  (9001, everything else - panel, login on `/`, `/agent`); nginx picks one by `map $request_uri`. A new public
+  route outside `/v<N>/` would land on `admin` - widen the map. A new pool needs `clear_env = no`, or it loses
+  the secrets from the environment.
 - The images are public: `.dockerignore` must keep anything secret out of the build context.

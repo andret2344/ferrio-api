@@ -32,6 +32,8 @@ RUN apt-get update \
 
 RUN cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
 COPY docker/php/php.ini "$PHP_INI_DIR/conf.d/zz-ferrio.ini"
+# The www pool for the public API and the admin pool for the rest, see the file.
+COPY docker/php/zz-ferrio-pools.conf /usr/local/etc/php-fpm.d/zz-ferrio-pools.conf
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 

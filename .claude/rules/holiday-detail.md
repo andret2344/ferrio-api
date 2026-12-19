@@ -77,7 +77,9 @@ says rather than on recall; web search must be enabled for the organization in t
 fails. That has three consequences in the code: the answer is the run of `text` blocks after the last search (earlier
 text is the model announcing a search, and the answer may arrive in several blocks); a `pause_turn` is resumed
 up to `MAX_CONTINUATIONS` times by sending the paused content back; and the HTTP timeout is raised to 180 s, because a
-non-streaming request with searches stays silent far longer than the client's 60 s default. The detail page's Source description and per-translation sections each have AI sparkle buttons. The shared
+non-streaming request with searches stays silent far longer than the client's 60 s default. Before calling
+Anthropic it releases the session (`$request->getSession()->save()`): sessions are locked files, and one left open
+would stall every other request of the admin's browser for those minutes. The detail page's Source description and per-translation sections each have AI sparkle buttons. The shared
 helper lives in `assets/aiGenerate.ts` — `attachGenerateHandler` accepts an optional `enabled: () => boolean`
 predicate and returns a `GenerateHandle` with a `refresh()` that re-evaluates `disabled` (also called after each
 generation finishes, instead of unconditionally re-enabling). The detail page wires the following predicates and calls

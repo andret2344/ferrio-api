@@ -104,6 +104,11 @@ class GenerateDescriptionController extends AbstractController
 			default => [$this->loadPrompt('description_system_pl', $vars), $this->loadPrompt('description_user_pl', $vars), 4096],
 		};
 
+		// Sessions are files locked while open, so a session left open through the minutes Anthropic
+		// takes would stall every other request of the admin's browser. Nothing below reads it; the
+		// firewall reopens it briefly to store the token when the response goes out.
+		$request->getSession()->save();
+
 		$messages = [['role' => 'user', 'content' => $userPrompt]];
 		$searchResults = [];
 		for ($continuation = 0; ; $continuation++) {

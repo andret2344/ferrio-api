@@ -205,6 +205,37 @@ class AdminImportControllerTest extends WebTestCase
 		self::assertNotNull($stored->verifiedAt);
 	}
 
+	/**
+	 * A batch of checks used to run one at a time behind the session lock and hold every PHP worker
+	 * meanwhile; the session has to be released before Anthropic is asked.
+	 */
+	public function testVerifyReleasesTheSessionWhileTheModelIsAsked(): void
+	{
+		$tile = $this->tileFor('3 kwietnia - Dzień Kota');
+		$sessionOpen = null;
+		static::getContainer()->set(HttpClientInterface::class, new MockHttpClient(function () use (&$sessionOpen): MockResponse {
+			$sessionOpen = static::getContainer()->get('request_stack')->getMainRequest()->getSession()->isStarted();
+			return new MockResponse(json_encode([
+				'stop_reason' => 'end_turn',
+				'content' => [['type' => 'text', 'text' => json_encode([
+					'exists' => 'yes',
+					'confidence' => 'high',
+					'summary' => 'Obchodzony.',
+					'sources' => [],
+				])]],
+			]));
+		}));
+
+		$this->postJson(sprintf('/admin/api/import/%d/verify', $tile), []);
+
+		$this->assertResponseIsSuccessful();
+		self::assertFalse($sessionOpen);
+
+		// The firewall writes the token back after the session was released; the login must survive it.
+		$this->client->request('GET', '/admin/import');
+		$this->assertResponseIsSuccessful();
+	}
+
 	public function testVerifyApiFailureIsReportedAndNothingIsStored(): void
 	{
 		$tile = $this->tileFor('3 kwietnia - Dzień Kota');

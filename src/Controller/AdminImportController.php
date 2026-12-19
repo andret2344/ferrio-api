@@ -204,6 +204,9 @@ class AdminImportController extends AbstractController
 		if ($candidate === null) {
 			return $this->json(['error' => 'Tile not found.'], 404);
 		}
+		// Sessions are files locked while open: a batch of checks would otherwise run one at a time
+		// and stall the rest of the panel. Released only after the CSRF check, which reads it.
+		$request->getSession()->save();
 		try {
 			$verification = $verifier->verify($candidate->name, $candidate->sortedDates());
 		} catch (RuntimeException $exception) {

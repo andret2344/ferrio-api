@@ -4,6 +4,7 @@ namespace App\Tests\Controller;
 
 use App\Entity\AdminUser;
 use App\Tests\Fixture\AdminUserFixture;
+use Closure;
 use Liip\TestFixturesBundle\Services\DatabaseToolCollection;
 use Override;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -19,12 +20,16 @@ class GenerateDescriptionControllerTest extends WebTestCase
 	/** @var list<array<string, mixed>> */
 	private array $capturedBodies = [];
 
+	/** Runs inside the mocked Anthropic call, to look at the request while the model is asked. */
+	private ?Closure $onRequest = null;
+
 	#[Override]
 	protected function setUp(): void
 	{
 		parent::setUp();
 		$this->capturedBody = null;
 		$this->capturedBodies = [];
+		$this->onRequest = null;
 	}
 
 	public function testReturnsDescriptionPl(): void
@@ -88,6 +93,30 @@ class GenerateDescriptionControllerTest extends WebTestCase
 		$this->assertSame(2048, $this->capturedBody['max_tokens']);
 		$this->assertSame('web_search', $this->capturedBody['tools'][0]['name']);
 		$this->assertStringContainsString('English', $this->capturedBody['messages'][0]['content']);
+	}
+
+	/**
+	 * The file session handler locks the session for as long as it is open, so a generation that
+	 * kept it open would stall every other request of the admin's browser until Anthropic answers.
+	 */
+	public function testSessionIsReleasedWhileTheModelIsAsked(): void
+	{
+		$client = $this->createAuthenticatedClient(new MockResponse(self::answer('Opis.'), ['http_code' => 200]));
+		$sessionOpen = null;
+		$this->onRequest = function () use (&$sessionOpen): void {
+			$sessionOpen = static::getContainer()->get('request_stack')->getMainRequest()->getSession()->isStarted();
+		};
+
+		$client->request('POST', '/admin/api/generate', [], [], [
+			'CONTENT_TYPE' => 'application/json',
+		], json_encode(['day' => 25, 'month' => 12, 'name' => 'Boże Narodzenie']));
+
+		$this->assertResponseIsSuccessful();
+		$this->assertFalse($sessionOpen);
+
+		// The firewall writes the token back after the session was released; the login must survive it.
+		$client->request('GET', '/admin/');
+		$this->assertResponseIsSuccessful();
 	}
 
 	public function testReturnsBadRequestWhenFieldsMissing(): void
@@ -397,7 +426,11 @@ class GenerateDescriptionControllerTest extends WebTestCase
 
 		$capturedBody = &$this->capturedBody;
 		$capturedBodies = &$this->capturedBodies;
-		$mock = new MockHttpClient(function (string $method, string $url, array $options) use (&$mockResponses, &$capturedBody, &$capturedBodies): MockResponse {
+		$onRequest = &$this->onRequest;
+		$mock = new MockHttpClient(function (string $method, string $url, array $options) use (&$mockResponses, &$capturedBody, &$capturedBodies, &$onRequest): MockResponse {
+			if ($onRequest !== null) {
+				$onRequest();
+			}
 			$capturedBody = json_decode($options['body'], true);
 			$capturedBodies[] = $capturedBody;
 			return array_shift($mockResponses) ?? new MockResponse('{}');
