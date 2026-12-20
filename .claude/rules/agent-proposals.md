@@ -75,7 +75,8 @@ Rules the code relies on:
   holiday, or the tile would resolve against it and vanish. A tile already distinct from it for the
   agent's country takes later proposals without asking. Among tiles sharing a name: with a country the
   one carrying it, else one without countries; without a country (and every paste) the oldest. The
-  blacklist is checked after the conflict and cannot be answered away.
+  blacklist is checked after the conflict and cannot be answered away. An answer sent where nothing
+  conflicted is not stored: it would show in the panel as a decision about no holiday.
 - **Descriptions**: a tile has one merged description, the highest `HolidayImportDescription` version
   (no FK to the tile, like submissions). The first submission bringing one makes version 1; later
   ones keep theirs on the submission, and the response shows the current text and version (never its

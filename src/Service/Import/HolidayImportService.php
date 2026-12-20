@@ -821,8 +821,10 @@ class HolidayImportService
 			$now
 		);
 		$submission->attachDetails($proposal->details);
+		// An answer counts only to a question that was asked: sent where nothing conflicted, it refers to
+		// nothing and would show in the panel as a decision about no holiday.
 		$answer = null;
-		if ($verdict !== SubmissionVerdict::CONFLICT) {
+		if ($verdict !== SubmissionVerdict::CONFLICT && $conflictWith !== null) {
 			$answer = $proposal->conflictAnswer;
 		}
 		$submission->attachConflict($answer, $conflictWith);

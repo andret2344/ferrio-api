@@ -145,6 +145,16 @@ class AgentProposalDetailsTest extends WebTestCase
 		self::assertResponseStatusCodeSame(422);
 	}
 
+	public function testAnAnswerToNoConflictIsNotKept(): void
+	{
+		$body = $this->submit($this->kota(['conflict_resolution' => 'distinct', 'conflict_reason' => 'Na zapas.']));
+
+		self::assertSame('created', $body['verdict']);
+		$submission = $this->entityManager->getRepository(HolidayImportSubmission::class)->find($body['id']);
+		self::assertNull($submission->conflictResolution);
+		self::assertNull($submission->conflictReason);
+	}
+
 	public function testOtherCountryThanTheStoredHolidayIsAConflict(): void
 	{
 		$body = $this->submit($this->firstOfMarch('PL'));
