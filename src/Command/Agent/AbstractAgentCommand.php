@@ -4,21 +4,18 @@ namespace App\Command\Agent;
 
 use App\Entity\AgentAccount;
 use App\Repository\AgentAccountRepository;
-use Doctrine\ORM\EntityManagerInterface;
+use App\Service\Agent\AgentAccountManager;
 use InvalidArgumentException;
 use Symfony\Component\Console\Command\Command;
 
 /**
- * Shared by the `app:agent:*` commands - the only way to manage agent accounts; there is no page for
- * it in the panel, so no panel endpoint can mint or widen an agent.
+ * Shared by the `app:agent:*` commands. They change accounts through AgentAccountManager, as the panel
+ * (People → Agents) does, so the history records them too - as done from the CLI.
  */
 abstract class AbstractAgentCommand extends Command
 {
-	/** Lower-case and short: the name is shown on every tile the agent contributes to. */
-	protected const string NAME_PATTERN = '/^[a-z0-9][a-z0-9_-]{0,63}$/';
-
 	public function __construct(
-		protected readonly EntityManagerInterface $entityManager,
+		protected readonly AgentAccountManager    $manager,
 		protected readonly AgentAccountRepository $accounts,
 	)
 	{

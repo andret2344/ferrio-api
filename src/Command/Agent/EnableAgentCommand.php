@@ -30,8 +30,7 @@ class EnableAgentCommand extends AbstractAgentCommand
 			$io->error($exception->getMessage());
 			return Command::FAILURE;
 		}
-		$account->enable();
-		$this->entityManager->flush();
+		$this->manager->enable($account, null);
 		$io->success(sprintf('Enabled "%s".', $account->name));
 		return Command::SUCCESS;
 	}

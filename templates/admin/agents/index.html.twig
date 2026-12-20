@@ -1,0 +1,225 @@
+{% extends 'base.html.twig' %}
+{% block title %}Agents - Ferrio Admin{% endblock %}
+{% block body %}
+	<main class='section-manage-main agents-page' data-agents-page
+	      data-csrf-token='{{ csrf_token('agent_admin') }}'
+	      data-create-url='{{ path('admin_agents_create') }}'>
+		{% include 'components/sidebar.html.twig' %}
+		{% set agentsToolbar %}
+			<button type='button' class='btn btn-primary btn-sm' data-agent-action='create'>
+				<i class='bi bi-plus-lg me-1'></i>New agent
+			</button>
+		{% endset %}
+		{% include 'components/topbar.html.twig' with {pageTitle: 'Agents', toolbar: agentsToolbar} %}
+		<div class='manage-content'>
+			<p class='text-muted agents-lead'>
+				Agents propose holidays through <code>/agent/*</code> with their own token. Creating an agent and
+				rotating a token ask for your password again; the token is shown once.
+			</p>
+
+			{% if agents is empty %}
+				<div class='text-center text-muted py-5'>No agent yet.</div>
+			{% else %}
+				<div class='table-responsive'>
+					<table class='table table-dark table-striped table-hover align-middle agents-table'>
+						<thead>
+						<tr>
+							<th>Agent</th>
+							<th>Status</th>
+							<th class='text-end' title='Accepted proposals (created, joined) in the last 12 hours'>New holidays (12 h)</th>
+							<th class='text-end' title='Proposals waiting for review, and the limit'>Pending</th>
+							<th>Last request</th>
+							<th></th>
+						</tr>
+						</thead>
+						<tbody>
+						{% for row in agents %}
+							{% set agent = row.account %}
+							<tr data-agent-row='{{ agent.id }}' data-agent-name='{{ agent.name }}'
+							    data-submissions='{{ agent.submissionLimit ?? '' }}' data-pending='{{ agent.pendingLimit ?? '' }}'>
+								<td><span class='import-contributor import-contributor-agent'><i class='bi bi-robot'></i>{{ agent.name }}</span></td>
+								<td>
+									{% if agent.disabled %}
+										<span class='agent-status agent-status-disabled' title='Disabled {{ agent.disabledAt|date('Y-m-d H:i') }}'>disabled</span>
+									{% else %}
+										<span class='agent-status agent-status-active'>active</span>
+									{% endif %}
+								</td>
+								<td class='text-end'>
+									{{ row.used }} / {{ row.submissionLimit }}
+									{% if agent.submissionLimit is not null %}<span class='text-muted small'>(custom)</span>{% endif %}
+								</td>
+								<td class='text-end' title='Backstop: {{ row.runawayLimit }} requests of any verdict per 12 hours'>
+									{{ row.pending }} / {{ row.pendingLimit }}
+									{% if agent.pendingLimit is not null %}<span class='text-muted small'>(custom)</span>{% endif %}
+								</td>
+								<td>
+									{% if agent.lastUsedAt %}
+										<time datetime='{{ agent.lastUsedAt|date('c') }}' title='{{ agent.lastUsedAt|date('Y-m-d H:i') }}'>{{ agent.lastUsedAt|date('Y-m-d H:i') }}</time>
+									{% else %}
+										<span class='text-muted'>never</span>
+									{% endif %}
+								</td>
+								<td class='text-end text-nowrap'>
+									<button type='button' class='btn btn-sm btn-outline-light' data-agent-action='limits'
+									        data-url='{{ path('admin_agents_limits', {id: agent.id}) }}'>Limits</button>
+									<button type='button' class='btn btn-sm btn-outline-warning' data-agent-action='rotate'
+									        data-url='{{ path('admin_agents_rotate', {id: agent.id}) }}'>Rotate token</button>
+									{% if agent.disabled %}
+										<button type='button' class='btn btn-sm btn-outline-success' data-agent-action='enable'
+										        data-url='{{ path('admin_agents_enable', {id: agent.id}) }}'>Enable</button>
+									{% else %}
+										<button type='button' class='btn btn-sm btn-outline-danger' data-agent-action='disable'
+										        data-url='{{ path('admin_agents_disable', {id: agent.id}) }}'
+										        title='Refuses its token from now on; its proposals stay'>Disable</button>
+									{% endif %}
+								</td>
+							</tr>
+						{% endfor %}
+						</tbody>
+					</table>
+				</div>
+			{% endif %}
+
+			<section class='agents-history'>
+				<h2 class='import-section-title'>History</h2>
+				{% if history is empty %}
+					<p class='text-muted'>No changes recorded yet.</p>
+				{% else %}
+					<ul class='agents-history-list'>
+						{% for event in history %}
+							<li>
+								<time datetime='{{ event.createdAt|date('c') }}'>{{ event.createdAt|date('Y-m-d H:i') }}</time>
+								-
+								{% if event.actor %}<strong>{{ event.actor }}</strong>{% else %}<span class='text-muted'>CLI</span>{% endif %}
+								{{ event.action.label }} <strong>{{ event.agent.name }}</strong>
+								{% if event.action.value in ['created', 'limits'] and event.details %}
+									<span class='text-muted'>
+										({{ event.details.submissions ?? 'default' }} per 12 h, {{ event.details.pending ?? 'default' }} pending)
+									</span>
+								{% endif %}
+							</li>
+						{% endfor %}
+					</ul>
+				{% endif %}
+			</section>
+		</div>
+	</main>
+
+	{# New agent and rotation: both ask for the password again (AdminAgentController). #}
+	<div class='modal fade' id='agentCreateModal' tabindex='-1' aria-labelledby='agentCreateTitle' aria-hidden='true'>
+		<div class='modal-dialog modal-dialog-centered'>
+			<form class='modal-content bg-dark text-light' data-agent-form='create' autocomplete='off'>
+				<div class='modal-header'>
+					<h5 class='modal-title' id='agentCreateTitle'>New agent</h5>
+					<button type='button' class='btn-close btn-close-white' data-bs-dismiss='modal' aria-label='Close'></button>
+				</div>
+				<div class='modal-body'>
+					<label class='form-label' for='agent-create-name'>Name</label>
+					<input type='text' id='agent-create-name' name='name' class='form-control manage-input mb-1' required
+					       maxlength='64' pattern='[a-z0-9][a-z0-9_\-]{0,63}' placeholder='dot'>
+					<div class='form-text mb-3'>Lower-case letters, digits, "-" and "_"; shown on every proposal it makes.</div>
+					<div class='row g-2 mb-3'>
+						<div class='col'>
+							<label class='form-label' for='agent-create-submissions'>New holidays per 12 h</label>
+							<input type='number' min='1' id='agent-create-submissions' name='submissions' class='form-control manage-input'
+							       placeholder='{{ defaults.submissions }} (default)'>
+						</div>
+						<div class='col'>
+							<label class='form-label' for='agent-create-pending'>Pending at once</label>
+							<input type='number' min='1' id='agent-create-pending' name='pending' class='form-control manage-input'
+							       placeholder='{{ defaults.pending }} (default)'>
+						</div>
+					</div>
+					<label class='form-label' for='agent-create-password'>Your password</label>
+					<input type='password' id='agent-create-password' name='password' class='form-control manage-input' required
+					       autocomplete='current-password'>
+					<div class='alert alert-danger mt-3 mb-0 d-none' data-role='error'></div>
+				</div>
+				<div class='modal-footer'>
+					<button type='button' class='btn btn-outline-light' data-bs-dismiss='modal'>Cancel</button>
+					<button type='submit' class='btn btn-primary'>Create</button>
+				</div>
+			</form>
+		</div>
+	</div>
+
+	<div class='modal fade' id='agentRotateModal' tabindex='-1' aria-labelledby='agentRotateTitle' aria-hidden='true'>
+		<div class='modal-dialog modal-dialog-centered'>
+			<form class='modal-content bg-dark text-light' data-agent-form='rotate' autocomplete='off'>
+				<div class='modal-header'>
+					<h5 class='modal-title' id='agentRotateTitle'>Rotate the token of <span data-role='name'></span></h5>
+					<button type='button' class='btn-close btn-close-white' data-bs-dismiss='modal' aria-label='Close'></button>
+				</div>
+				<div class='modal-body'>
+					<p>The current token stops working at once. The agent needs the new one in its environment.</p>
+					<label class='form-label' for='agent-rotate-password'>Your password</label>
+					<input type='password' id='agent-rotate-password' name='password' class='form-control manage-input' required
+					       autocomplete='current-password'>
+					<div class='alert alert-danger mt-3 mb-0 d-none' data-role='error'></div>
+				</div>
+				<div class='modal-footer'>
+					<button type='button' class='btn btn-outline-light' data-bs-dismiss='modal'>Cancel</button>
+					<button type='submit' class='btn btn-warning'>Rotate</button>
+				</div>
+			</form>
+		</div>
+	</div>
+
+	<div class='modal fade' id='agentLimitsModal' tabindex='-1' aria-labelledby='agentLimitsTitle' aria-hidden='true'>
+		<div class='modal-dialog modal-dialog-centered'>
+			<form class='modal-content bg-dark text-light' data-agent-form='limits' autocomplete='off'>
+				<div class='modal-header'>
+					<h5 class='modal-title' id='agentLimitsTitle'>Limits of <span data-role='name'></span></h5>
+					<button type='button' class='btn-close btn-close-white' data-bs-dismiss='modal' aria-label='Close'></button>
+				</div>
+				<div class='modal-body'>
+					<div class='row g-2'>
+						<div class='col'>
+							<label class='form-label' for='agent-limits-submissions'>New holidays per 12 h</label>
+							<input type='number' min='1' id='agent-limits-submissions' name='submissions' class='form-control manage-input'
+							       placeholder='{{ defaults.submissions }} (default)'>
+						</div>
+						<div class='col'>
+							<label class='form-label' for='agent-limits-pending'>Pending at once</label>
+							<input type='number' min='1' id='agent-limits-pending' name='pending' class='form-control manage-input'
+							       placeholder='{{ defaults.pending }} (default)'>
+						</div>
+					</div>
+					<div class='form-text'>Empty means the default. The backstop is ten times the first limit, of any verdict.</div>
+					<div class='alert alert-danger mt-3 mb-0 d-none' data-role='error'></div>
+				</div>
+				<div class='modal-footer'>
+					<button type='button' class='btn btn-outline-light' data-bs-dismiss='modal'>Cancel</button>
+					<button type='submit' class='btn btn-primary'>Save</button>
+				</div>
+			</form>
+		</div>
+	</div>
+
+	{# The token, once. Cleared from the page when the modal closes (assets/agents.ts). #}
+	<div class='modal fade' id='agentTokenModal' tabindex='-1' aria-labelledby='agentTokenTitle' aria-hidden='true'
+	     data-bs-backdrop='static'>
+		<div class='modal-dialog modal-dialog-centered modal-lg'>
+			<div class='modal-content bg-dark text-light'>
+				<div class='modal-header'>
+					<h5 class='modal-title' id='agentTokenTitle'>Token of <span data-role='name'></span></h5>
+				</div>
+				<div class='modal-body'>
+					<div class='input-group'>
+						<input type='text' class='form-control manage-input text-monospace' readonly data-role='token'
+						       aria-label='Agent token' autocomplete='off' spellcheck='false'>
+						<button type='button' class='btn btn-outline-light' data-role='copy'><i class='bi bi-clipboard me-1'></i>Copy</button>
+					</div>
+					<div class='alert alert-warning mt-3 mb-0'>
+						<i class='bi bi-exclamation-triangle me-1'></i>Shown once. Put it in the agent's secret store now - it cannot
+						be read again, only rotated.
+					</div>
+				</div>
+				<div class='modal-footer'>
+					<button type='button' class='btn btn-primary' data-bs-dismiss='modal'>Done</button>
+				</div>
+			</div>
+		</div>
+	</div>
+{% endblock %}

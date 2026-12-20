@@ -2,7 +2,6 @@
 
 namespace App\Command\Agent;
 
-use DateTimeImmutable;
 use InvalidArgumentException;
 use Override;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -31,8 +30,7 @@ class DisableAgentCommand extends AbstractAgentCommand
 			$io->error($exception->getMessage());
 			return Command::FAILURE;
 		}
-		$account->disable(new DateTimeImmutable());
-		$this->entityManager->flush();
+		$this->manager->disable($account, null);
 		$io->success(sprintf('Disabled "%s".', $account->name));
 		return Command::SUCCESS;
 	}

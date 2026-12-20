@@ -12,11 +12,11 @@
 {% set reportsActive = route in ['admin_reports', 'admin_reports_index'] %}
 {% set reportType = app.request.attributes.get('type') %}
 {% set inboxActive = reportsActive or route in ['admin_import', 'admin_import_blacklist'] %}
-{% set peopleActive = route == 'admin_users_banned' %}
+{% set peopleActive = route in ['admin_users_banned', 'admin_agents'] %}
 {# "Missing translations" is no longer a page of its own — it lives inside Holiday stats, and the
    per-language drill-down (admin_missing) belongs to that entry. #}
 {% set holidayStatsActive = route in ['admin_stats_holidays', 'admin_missing'] %}
-{% set statsActive = holidayStatsActive or route in ['admin_stats', 'admin_stats_users'] %}
+{% set statsActive = holidayStatsActive or route in ['admin_stats', 'admin_stats_users', 'admin_stats_agents'] %}
 <script>
 	(() => {
 		try {
@@ -173,6 +173,12 @@
 				<i class='bi bi-people sidebar-subitem-icon'></i>
 				<span class='sidebar-label'>Users</span>
 			</a>
+			<a href='{{ path('admin_stats_agents') }}'
+			   class='sidebar-subitem no-a {{ route == 'admin_stats_agents' ? 'sidebar-item-active' : '' }}'
+			   title='Agent stats'>
+				<i class='bi bi-robot sidebar-subitem-icon'></i>
+				<span class='sidebar-label'>Agents</span>
+			</a>
 		</div>
 
 		<div class='sidebar-group {{ peopleActive ? 'sidebar-group-active' : '' }}'>
@@ -182,6 +188,12 @@
 				<span class='sidebar-label'>People</span>
 				<i class='bi bi-chevron-down sidebar-chevron'></i>
 			</button>
+			<a href='{{ path('admin_agents') }}'
+			   class='sidebar-subitem no-a {{ route == 'admin_agents' ? 'sidebar-item-active' : '' }}'
+			   title='Agents'>
+				<i class='bi bi-robot sidebar-subitem-icon'></i>
+				<span class='sidebar-label'>Agents</span>
+			</a>
 			<a href='{{ path('admin_users_banned') }}'
 			   class='sidebar-subitem no-a {{ route == 'admin_users_banned' ? 'sidebar-item-active' : '' }}'
 			   title='Banned users ({{ nav.bannedCount }})'>

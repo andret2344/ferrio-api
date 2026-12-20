@@ -3,8 +3,11 @@
 namespace App\Tests\Command;
 
 use App\Entity\AgentAccount;
+use App\Entity\AgentAccountEvent;
+use App\Enum\AgentAccountAction;
 use App\Repository\AgentAccountRepository;
 use App\Security\AgentToken;
+use Doctrine\ORM\EntityManagerInterface;
 use Liip\TestFixturesBundle\Services\DatabaseToolCollection;
 use Liip\TestFixturesBundle\Services\DatabaseTools\AbstractDatabaseTool;
 use Override;
@@ -66,6 +69,20 @@ class AgentCommandsTest extends KernelTestCase
 		self::assertNotSame($old, $new);
 		self::assertNull($this->accounts->findOneByTokenHash(AgentToken::hash($old)));
 		self::assertNotNull($this->accounts->findOneByTokenHash(AgentToken::hash($new)));
+	}
+
+	public function testCommandsAreRecordedInTheHistoryAsTheCli(): void
+	{
+		$this->execute('app:agent:create', ['name' => 'dot']);
+		$this->execute('app:agent:rotate', ['name' => 'dot']);
+
+		$events = static::getContainer()->get(EntityManagerInterface::class)
+			->getRepository(AgentAccountEvent::class)->findBy([], ['id' => 'ASC']);
+		self::assertSame(
+			[AgentAccountAction::CREATED, AgentAccountAction::ROTATED],
+			array_map(fn(AgentAccountEvent $event) => $event->action, $events)
+		);
+		self::assertNull($events[0]->actor);
 	}
 
 	public function testDisableAndEnable(): void

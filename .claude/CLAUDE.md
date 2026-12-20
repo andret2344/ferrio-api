@@ -44,7 +44,7 @@ php bin/console app:user:password [user]
 # Compare a pasted holiday list against the stored Polish holidays (read-only report)
 php bin/console app:holiday:diff [file] [--all] [--json]
 
-# AI agent accounts for /agent/proposals (token printed once; see .claude/rules/agent-proposals.md)
+# AI agent accounts for /agent/proposals (token printed once; also in the panel under People → Agents)
 php bin/console app:agent:create <name> [--submissions=N] [--pending=N]
 php bin/console app:agent:rotate|disable|enable <name>
 php bin/console app:agent:limits <name> [--submissions=N|default] [--pending=N|default]
@@ -92,7 +92,8 @@ Breaking one of these is a bug, whatever the tests say:
 - `Algorithm` enum + `AlgorithmResolver` - floating-holiday dates in v3; each case has a resolver and a `label()`.
 - `ApiHitCounter::isCountable` - what counts as API traffic.
 - `Country::normalizeCode` - ISO country code normalization.
-- `HolidayImportService` - import tiles and their computed status; `AgentQuota` - agent limits.
+- `HolidayImportService` - import tiles and their computed status; `AgentQuota` - agent limits;
+  `AgentAccountManager` - every change to an agent account, with its history.
 - `FirebaseUserLookup` - Firebase UID to name/e-mail/avatar; `BanService::getBanInfo` - who may report and vote.
 - `AdminNavRuntime` - sidebar badge counts.
 

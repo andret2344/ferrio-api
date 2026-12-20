@@ -2,9 +2,6 @@
 
 namespace App\Command\Agent;
 
-use App\Entity\AgentAccount;
-use App\Security\AgentToken;
-use DateTimeImmutable;
 use InvalidArgumentException;
 use Override;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -33,24 +30,13 @@ class CreateAgentCommand extends AbstractAgentCommand
 		$io = new SymfonyStyle($input, $output);
 		$name = (string)$input->getArgument('name');
 		try {
-			if (preg_match(self::NAME_PATTERN, $name) !== 1) {
-				throw new InvalidArgumentException('The name must be lower-case letters, digits, "-" or "_", at most 64 characters.');
-			}
-			if ($this->accounts->findOneByName($name) !== null) {
-				throw new InvalidArgumentException(sprintf('An agent account "%s" already exists.', $name));
-			}
 			$submissions = self::limit($input->getOption('submissions'), 'submissions');
 			$pending = self::limit($input->getOption('pending'), 'pending');
+			$token = $this->manager->create($name, $submissions, $pending, null);
 		} catch (InvalidArgumentException $exception) {
 			$io->error($exception->getMessage());
 			return Command::FAILURE;
 		}
-
-		$token = AgentToken::generate();
-		$account = new AgentAccount($name, AgentToken::hash($token), new DateTimeImmutable());
-		$account->setLimits($submissions, $pending);
-		$this->entityManager->persist($account);
-		$this->entityManager->flush();
 
 		$io->success(sprintf('Created agent "%s".', $name));
 		$io->writeln(sprintf('Token: <info>%s</info>', $token));

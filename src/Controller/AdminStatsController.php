@@ -5,11 +5,14 @@ namespace App\Controller;
 use App\Entity\Language;
 use App\Enum\Algorithm;
 use App\Enum\ApiHitGrouping;
+use App\Repository\AgentAccountRepository;
 use App\Service\AdminMetricsService;
 use App\Service\AdminUserService;
+use App\Service\Agent\AgentStats;
 use App\Service\ApiHitStats;
 use App\Service\BanService;
 use App\Service\FirebaseUserLookup;
+use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Locale;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -18,8 +21,8 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
 /**
- * The three read-only analytics pages grouped under "Stats" in the admin drawer: API traffic,
- * holiday/translation coverage and end-user reporting activity.
+ * The read-only analytics pages grouped under "Stats" in the admin drawer: API traffic,
+ * holiday/translation coverage, end-user reporting activity and the AI agents' proposals.
  */
 #[Route('/admin/stats', name: 'admin_stats')]
 class AdminStatsController extends AbstractController
@@ -28,6 +31,9 @@ class AdminStatsController extends AbstractController
 	 * Selectable "last N days" windows for the API traffic page; 0 means no lower bound.
 	 */
 	private const array RANGES = [1, 7, 30, 90, 365, 0];
+
+	/** Periods of the agents page, in days; 0 means all time. */
+	private const array AGENT_RANGES = [30, 90, 0];
 
 	/** Reporters listed in the top-reporters chart; the table below it still shows everyone. */
 	private const int TOP_REPORTERS = 10;
@@ -152,6 +158,46 @@ class AdminStatsController extends AbstractController
 			return $language->name;
 		}
 		return $name;
+	}
+
+	#[Route('/agents', name: '_agents', methods: ['GET'])]
+	public function agents(Request $request, AgentStats $agentStats, AgentAccountRepository $accounts): Response
+	{
+		$days = filter_var($request->query->get('days'), FILTER_VALIDATE_INT);
+		if (!in_array($days, self::AGENT_RANGES, true)) {
+			$days = 30;
+		}
+		$agent = null;
+		$agentName = $request->query->get('agent');
+		if (is_string($agentName) && $agentName !== '') {
+			$agent = $accounts->findOneByName($agentName);
+		}
+		$period = null;
+		if ($days > 0) {
+			$period = $days;
+		}
+		$summary = $agentStats->summary($agent, $period, new DateTimeImmutable());
+		// The counts ride in the slice labels, as on the API page, so the doughnut needs no table.
+		$counts = array_values($summary['fates']);
+		$labels = [];
+		if (array_sum($counts) > 0) {
+			foreach ($summary['fates'] as $fate => $count) {
+				$labels[] = sprintf('%s (%d)', ucfirst($fate), $count);
+			}
+		}
+
+		return $this->render('admin/stats/agents.html.twig', [
+			'summary' => $summary,
+			'agents' => $accounts->findBy([], ['name' => 'ASC']),
+			'agent' => $agent,
+			'days' => $days,
+			'ranges' => self::AGENT_RANGES,
+			'fate_chart' => [
+				'kind' => 'doughnut',
+				'labels' => $labels,
+				'series' => [['label' => 'Proposals', 'data' => $counts]],
+			],
+		]);
 	}
 
 	#[Route('/users', name: '_users', methods: ['GET'])]

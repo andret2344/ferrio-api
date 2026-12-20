@@ -5,7 +5,12 @@ paths:
   - "src/Controller/AdminImportController.php"
   - "src/Command/Agent/**"
   - "src/DTO/AgentProposal.php"
-  - "src/Entity/AgentAccount.php"
+    - "src/Entity/AgentAccount.php"
+  - "src/Entity/AgentAccountEvent.php"
+  - "src/Controller/AdminAgentController.php"
+  - "templates/admin/agents/**"
+  - "assets/agents.ts"
+  - "tests/Controller/AdminAgentControllerTest.php"
   - "src/Entity/HolidayImportSubmission.php"
   - "src/Security/Agent*.php"
   - "src/EventListener/AgentErrorListener.php"
@@ -38,7 +43,12 @@ Isolation is structural - keep it that way:
 - `AgentAccount` is its own entity, not an `AdminUser`: no password, and `getRoles()` returns
   `ROLE_AGENT` from code, never from a column.
 - Tokens: `ferrio_agt_` + 256 random bits, stored as SHA-256 only (`AgentToken`), shown once.
-  Accounts are CLI-only: `app:agent:create|rotate|disable|enable|limits`.
+  Accounts are managed in the panel (People → Agents, `AdminAgentController`) and by
+  `app:agent:create|rotate|disable|enable|limits`; both go through `AgentAccountManager`, which writes
+  every change to `agent_account_event` (`AgentAccountEvent`: action, admin username or null for the
+  CLI, time). Creating and rotating ask for the admin's password again (`MAX_REAUTH_FAILURES` = 5
+  wrong in a row, counted in the session, end it); the token comes back once in a `no-store` JSON
+  answer and the page wipes it when its modal closes. Disable, enable and limits need no password.
 - `AgentIsolationTest` walks **every** route and asserts a valid agent token is answered exactly like
   no token outside `/agent`. It skips by path, not by firewall, so widening the `agent` firewall fails
   it; `firebase` routes are skipped because the Firebase test double accepts any token.

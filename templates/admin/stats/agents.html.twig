@@ -1,0 +1,127 @@
+{% extends 'base.html.twig' %}
+{% block title %}Agent stats - Ferrio Admin{% endblock %}
+{% block body %}
+	<main class='section-manage-main agent-stats-page'>
+		{% include 'components/sidebar.html.twig' %}
+		{% include 'components/topbar.html.twig' with {pageTitle: 'Agent stats'} %}
+		<div class='manage-content'>
+
+			<form method='get' class='mb-4 d-flex gap-2 flex-wrap' data-stats-form>
+				<select name='agent' class='form-select manage-input' style='width: auto' aria-label='Agent'>
+					<option value=''>All agents</option>
+					{% for account in agents %}
+						<option value='{{ account.name }}' {{ agent and agent.id == account.id ? 'selected' : '' }}>{{ account.name }}</option>
+					{% endfor %}
+				</select>
+				<select name='days' class='form-select manage-input' style='width: auto' aria-label='Period'>
+					{% for range in ranges %}
+						<option value='{{ range }}' {{ range == days ? 'selected' : '' }}>
+							{{ range == 0 ? 'All time' : 'Last ' ~ range ~ ' days' }}
+						</option>
+					{% endfor %}
+				</select>
+				<noscript>
+					<button type='submit' class='btn btn-primary'>Apply</button>
+				</noscript>
+			</form>
+
+			<div class='dashboard-grid'>
+				<div class='dashboard-stat'>
+					<div class='dashboard-stat-icon'><i class='bi bi-robot'></i></div>
+					<div class='dashboard-stat-body'>
+						<div class='dashboard-stat-label'>New holidays accepted</div>
+						<div class='dashboard-stat-value'>{{ summary.accepted|number_format(0, '.', ' ') }}</div>
+					</div>
+				</div>
+				<div class='dashboard-stat' title='Added out of those you decided (added or rejected)'>
+					<div class='dashboard-stat-icon'><i class='bi bi-check2-circle'></i></div>
+					<div class='dashboard-stat-body'>
+						<div class='dashboard-stat-label'>Added by you</div>
+						<div class='dashboard-stat-value'>
+							{% if summary.added_rate is null %}-{% else %}{{ (summary.added_rate * 100)|round }}%{% endif %}
+						</div>
+					</div>
+				</div>
+				<a href='{{ path('admin_import') }}' class='dashboard-stat no-a' title='Proposals from agents waiting for your decision, now'>
+					<div class='dashboard-stat-icon'><i class='bi bi-inbox'></i></div>
+					<div class='dashboard-stat-body'>
+						<div class='dashboard-stat-label'>Waiting for you</div>
+						<div class='dashboard-stat-value'>{{ summary.waiting|number_format(0, '.', ' ') }}</div>
+					</div>
+				</a>
+			</div>
+
+			<div class='chart-grid'>
+				{% include 'admin/components/chart_card.html.twig' with {
+					id: 'fates',
+					title: 'New holidays - what became of them',
+					note: 'Accepted proposals (created or joined) in the period',
+					spec: fate_chart,
+				} only %}
+			</div>
+
+			<h2 class='import-section-title mt-4'>Source domains</h2>
+			<p class='text-muted small'>Which sites the agents' accepted proposals come from - a site with many rejections is one to tell the agent to avoid.</p>
+			{% if summary.domains is empty %}
+				<p class='text-muted'>No proposals in this period.</p>
+			{% else %}
+				<div class='table-responsive'>
+					<table class='table table-dark table-striped table-hover align-middle'>
+						<thead>
+						<tr>
+							<th>Domain</th>
+							<th class='text-end'>Proposals</th>
+							<th class='text-end'>Added</th>
+							<th class='text-end'>Rejected</th>
+						</tr>
+						</thead>
+						<tbody>
+						{% for row in summary.domains %}
+							<tr>
+								<td>{{ row.domain }}</td>
+								<td class='text-end'>{{ row.proposals }}</td>
+								<td class='text-end'>{{ (row.added / row.proposals * 100)|round }}%</td>
+								<td class='text-end'>{{ (row.rejected / row.proposals * 100)|round }}%</td>
+							</tr>
+						{% endfor %}
+						</tbody>
+					</table>
+				</div>
+			{% endif %}
+
+			<h2 class='import-section-title mt-4'>Limit use (now)</h2>
+			{% if summary.limits is empty %}
+				<p class='text-muted'>No agent yet.</p>
+			{% else %}
+				<div class='table-responsive'>
+					<table class='table table-dark table-striped align-middle'>
+						<thead>
+						<tr>
+							<th>Agent</th>
+							<th class='text-end'>New holidays (12 h)</th>
+							<th class='text-end'>Review queue</th>
+						</tr>
+						</thead>
+						<tbody>
+						{% for row in summary.limits %}
+							<tr>
+								<td>
+									{{ row.agent.name }}
+									{% if row.agent.disabled %}<span class='text-muted small'>(disabled)</span>{% endif %}
+								</td>
+								<td class='text-end'>{{ row.used }} / {{ row.submission_limit }}</td>
+								<td class='text-end'>{{ row.pending }} / {{ row.pending_limit }}</td>
+							</tr>
+						{% endfor %}
+						</tbody>
+					</table>
+				</div>
+			{% endif %}
+		</div>
+	</main>
+
+	<script>
+		document.querySelectorAll('[data-stats-form] select').forEach(select =>
+			select.addEventListener('change', () => select.form.submit()));
+	</script>
+{% endblock %}

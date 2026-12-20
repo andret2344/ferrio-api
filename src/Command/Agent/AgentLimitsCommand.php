@@ -39,12 +39,11 @@ class AgentLimitsCommand extends AbstractAgentCommand
 			if ($input->getOption('pending') !== null) {
 				$pending = self::limit($input->getOption('pending'), 'pending');
 			}
+			$this->manager->setLimits($account, $submissions, $pending, null);
 		} catch (InvalidArgumentException $exception) {
 			$io->error($exception->getMessage());
 			return Command::FAILURE;
 		}
-		$account->setLimits($submissions, $pending);
-		$this->entityManager->flush();
 
 		$io->writeln(sprintf(
 			'"%s": %d accepted submissions per 12 hours%s, %d pending%s.',

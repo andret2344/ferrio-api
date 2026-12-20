@@ -80,6 +80,11 @@ two slices would be indistinguishable. Keep it at (palette size - 1).
   (`/admin/missing/{kind}/{lang}`).
 - **Users** (`/admin/stats/users`, route `admin_stats_users`) — reporter activity: tiles, reports-per-month line,
   reports-by-type doughnut, top-ten-reporters bar and the full reporter table with ban/unban actions.
+- **Agents** (`/admin/stats/agents`, route `admin_stats_agents`, `?agent=` and `?days=` 30/90/0) — built by
+  `AgentStats` from the agents' accepted submissions (`created`, `joined`) and their fates: tiles (accepted, added
+  out of added + rejected, tiles waiting now), a fates doughnut with the counts in its slice labels (the API-page
+  trick, so no table), source domains (host without `www.`, top `TOP_DOMAINS`) with added/rejected shares, and
+  the current limit use per agent.
 
 Charts are Chart.js, bundled through Encore (never a CDN) and driven from `assets/charts.ts`. Templates stay
 declarative: `admin/components/chart_card.html.twig` renders a `<canvas data-chart='{id}-data'>` next to a

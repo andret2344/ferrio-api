@@ -2,7 +2,6 @@
 
 namespace App\Command\Agent;
 
-use App\Security\AgentToken;
 use InvalidArgumentException;
 use Override;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -32,9 +31,7 @@ class RotateAgentTokenCommand extends AbstractAgentCommand
 			return Command::FAILURE;
 		}
 
-		$token = AgentToken::generate();
-		$account->replaceToken(AgentToken::hash($token));
-		$this->entityManager->flush();
+		$token = $this->manager->rotate($account, null);
 
 		$io->success(sprintf('Rotated the token of "%s"; the old one no longer works.', $account->name));
 		$io->writeln(sprintf('Token: <info>%s</info>', $token));

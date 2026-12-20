@@ -24,9 +24,9 @@ The Polish source language (`pl`) cannot be deleted from the UI.
 
 The sidebar (`templates/components/sidebar.html.twig`) has four collapsible groups, each answering one question:
 **Content** (Fixed, Floating, Tags, Languages, Polls, Search - what is stored), **Inbox** (New holidays = the import
-page, the four user report pages, Blacklist - what waits for a decision), **Stats** (API, Holidays, Users - how it
-is doing), **People** (Banned users - who has access). A group holding the current page always starts open (`assets/sidebar.ts`), so every
-admin route must be in exactly one of the template's `*Active` lists - a new page that is in none opens with its group
+page, the four user report pages, Blacklist - what waits for a decision), **Stats** (API, Holidays, Users, Agents -
+how it is doing), **People** (Agents, Banned users - who has access). A group holding the current page always starts
+open (`assets/sidebar.ts`), so every admin route must be in exactly one of the template's `*Active` lists - a new page that is in none opens with its group
 collapsed. Holiday detail and new pages count as Fixed or Floating by their `kind`.
 
 Reports moderation is split into four separate entries in the Inbox group — one page per report
