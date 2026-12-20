@@ -2,6 +2,7 @@
 
 namespace App\Service\Agent;
 
+use App\DTO\AgentLimits;
 use App\Entity\AgentAccount;
 use App\Entity\AgentAccountEvent;
 use App\Enum\AgentAccountAction;
@@ -33,7 +34,7 @@ class AgentAccountManager
 	 * @return string the token, the only time it exists in plain text
 	 * @throws InvalidArgumentException for a bad or taken name
 	 */
-	public function create(string $name, ?int $submissionLimit, ?int $pendingLimit, ?string $actor): string
+	public function create(string $name, AgentLimits $limits, ?string $actor): string
 	{
 		if (preg_match(self::NAME_PATTERN, $name) !== 1) {
 			throw new InvalidArgumentException('The name must be lower-case letters, digits, "-" or "_", at most 64 characters.');
@@ -41,12 +42,11 @@ class AgentAccountManager
 		if ($this->accounts->findOneByName($name) !== null) {
 			throw new InvalidArgumentException(sprintf('An agent account "%s" already exists.', $name));
 		}
-		self::checkLimit($submissionLimit);
-		self::checkLimit($pendingLimit);
+		self::checkLimits($limits);
 		$token = AgentToken::generate();
 		$now = new DateTimeImmutable();
 		$account = new AgentAccount($name, AgentToken::hash($token), $now);
-		$account->setLimits($submissionLimit, $pendingLimit);
+		$account->setLimits($limits);
 		$this->entityManager->persist($account);
 		$this->log($account, AgentAccountAction::CREATED, $actor, self::limitDetails($account), $now);
 		$this->entityManager->flush();
@@ -93,14 +93,13 @@ class AgentAccountManager
 	 *
 	 * @throws InvalidArgumentException for a limit below 1
 	 */
-	public function setLimits(AgentAccount $account, ?int $submissionLimit, ?int $pendingLimit, ?string $actor): void
+	public function setLimits(AgentAccount $account, AgentLimits $limits, ?string $actor): void
 	{
-		self::checkLimit($submissionLimit);
-		self::checkLimit($pendingLimit);
-		if ($account->submissionLimit === $submissionLimit && $account->pendingLimit === $pendingLimit) {
+		self::checkLimits($limits);
+		if ($account->limits->equals($limits)) {
 			return;
 		}
-		$account->setLimits($submissionLimit, $pendingLimit);
+		$account->setLimits($limits);
 		$this->log($account, AgentAccountAction::LIMITS, $actor, self::limitDetails($account), new DateTimeImmutable());
 		$this->entityManager->flush();
 	}
@@ -127,13 +126,15 @@ class AgentAccountManager
 	 */
 	private static function limitDetails(AgentAccount $account): array
 	{
-		return ['submissions' => $account->submissionLimit, 'pending' => $account->pendingLimit];
+		return $account->limits->toArray();
 	}
 
-	private static function checkLimit(?int $limit): void
+	private static function checkLimits(AgentLimits $limits): void
 	{
-		if ($limit !== null && $limit < 1) {
-			throw new InvalidArgumentException('A limit must be a positive number, or the default.');
+		foreach ($limits->toArray() as $limit) {
+			if ($limit !== null && $limit < 1) {
+				throw new InvalidArgumentException('A limit must be a positive number, or the default.');
+			}
 		}
 	}
 }

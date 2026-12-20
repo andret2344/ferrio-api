@@ -76,7 +76,8 @@ readonly class AgentProposal
 		return $description;
 	}
 
-	private static function country(mixed $value): ?string
+	/** Also AgentCorrection's. */
+	public static function country(mixed $value): ?string
 	{
 		if ($value === null) {
 			return null;
@@ -90,7 +91,7 @@ readonly class AgentProposal
 	/**
 	 * @return list<string>
 	 */
-	private static function tags(mixed $value): array
+	public static function tags(mixed $value): array
 	{
 		if ($value === null) {
 			return [];
@@ -184,7 +185,8 @@ readonly class AgentProposal
 	 * A description: paragraphs allowed (line breaks normalized to "\n"), every other control or
 	 * invisible character refused.
 	 */
-	private static function text(mixed $value, string $field): string
+	/** Also AgentCorrection's: a multi-line text, line breaks the only control characters. */
+	public static function text(mixed $value, string $field): string
 	{
 		if (!is_string($value)) {
 			throw new InvalidArgumentException(sprintf('%s: a string.', $field));
@@ -203,7 +205,8 @@ readonly class AgentProposal
 		return $text;
 	}
 
-	private static function name(mixed $value, string $field = 'name'): string
+	/** Also AgentCorrection's: one line, at least one letter. */
+	public static function name(mixed $value, string $field = 'name'): string
 	{
 		if (!is_string($value)) {
 			throw new InvalidArgumentException(sprintf('%s: required, a string.', $field));
@@ -223,7 +226,7 @@ readonly class AgentProposal
 		return $name;
 	}
 
-	private static function number(mixed $value, string $field): int
+	public static function number(mixed $value, string $field): int
 	{
 		if (!is_int($value)) {
 			throw new InvalidArgumentException(sprintf('%s: required, an integer.', $field));
@@ -231,14 +234,15 @@ readonly class AgentProposal
 		return $value;
 	}
 
-	private static function url(mixed $value): string
+	/** Also AgentCorrection's. */
+	public static function url(mixed $value, string $field = 'source_url'): string
 	{
 		if (!is_string($value) || trim($value) === '') {
-			throw new InvalidArgumentException('source_url: required - the page the holiday was found on.');
+			throw new InvalidArgumentException(sprintf('%s: required, an http(s) URL.', $field));
 		}
 		$url = trim($value);
 		if (strlen($url) > self::MAX_URL_LENGTH) {
-			throw new InvalidArgumentException(sprintf('source_url: at most %d characters.', self::MAX_URL_LENGTH));
+			throw new InvalidArgumentException(sprintf('%s: at most %d characters.', $field, self::MAX_URL_LENGTH));
 		}
 		// Only http(s): anything else (javascript:, data:) would become a live link in the admin panel.
 		$parts = parse_url($url);
@@ -248,7 +252,7 @@ readonly class AgentProposal
 			|| ($parts['host'] ?? '') === ''
 			|| isset($parts['user'])
 			|| isset($parts['pass'])) {
-			throw new InvalidArgumentException('source_url: must be an http(s) URL without credentials.');
+			throw new InvalidArgumentException(sprintf('%s: must be an http(s) URL without credentials.', $field));
 		}
 		return $url;
 	}

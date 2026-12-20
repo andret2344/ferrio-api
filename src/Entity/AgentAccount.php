@@ -2,6 +2,7 @@
 
 namespace App\Entity;
 
+use App\DTO\AgentLimits;
 use App\Repository\AgentAccountRepository;
 use DateTimeImmutable;
 use Doctrine\ORM\Mapping as ORM;
@@ -40,6 +41,18 @@ class AgentAccount implements UserInterface
 	#[ORM\Column(nullable: true)]
 	private(set) ?int $pendingLimit = null;
 
+	/** Accepted corrections per WINDOW; null means AgentQuota::DEFAULT_CORRECTIONS. */
+	#[ORM\Column(nullable: true)]
+	private(set) ?int $correctionLimit = null;
+
+	/** Corrections with a change waiting at once; null means AgentQuota::DEFAULT_CORRECTIONS_PENDING. */
+	#[ORM\Column(nullable: true)]
+	private(set) ?int $correctionPendingLimit = null;
+
+	public AgentLimits $limits {
+		get => new AgentLimits($this->submissionLimit, $this->pendingLimit, $this->correctionLimit, $this->correctionPendingLimit);
+	}
+
 	#[ORM\Column(type: 'datetimetz_immutable')]
 	private(set) DateTimeImmutable $createdAt;
 
@@ -75,10 +88,12 @@ class AgentAccount implements UserInterface
 		$this->disabledAt = null;
 	}
 
-	public function setLimits(?int $submissionLimit, ?int $pendingLimit): void
+	public function setLimits(AgentLimits $limits): void
 	{
-		$this->submissionLimit = $submissionLimit;
-		$this->pendingLimit = $pendingLimit;
+		$this->submissionLimit = $limits->submissions;
+		$this->pendingLimit = $limits->pending;
+		$this->correctionLimit = $limits->corrections;
+		$this->correctionPendingLimit = $limits->correctionsPending;
 	}
 
 	public function markUsed(DateTimeImmutable $at): void

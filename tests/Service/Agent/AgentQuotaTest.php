@@ -2,6 +2,7 @@
 
 namespace App\Tests\Service\Agent;
 
+use App\DTO\AgentLimits;
 use App\DTO\AgentProposal;
 use App\Entity\AgentAccount;
 use App\Entity\FixedHoliday;
@@ -161,7 +162,7 @@ class AgentQuotaTest extends KernelTestCase
 	private function agent(string $name, ?int $submissionLimit = null): AgentAccount
 	{
 		$agent = new AgentAccount($name, hash('sha256', $name), $this->now);
-		$agent->setLimits($submissionLimit, null);
+		$agent->setLimits(new AgentLimits(submissions: $submissionLimit));
 		$this->entityManager->persist($agent);
 		$this->entityManager->flush();
 		return $agent;

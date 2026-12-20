@@ -2,6 +2,7 @@
 
 namespace App\Command\Agent;
 
+use App\DTO\AgentLimits;
 use InvalidArgumentException;
 use Override;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -21,7 +22,9 @@ class CreateAgentCommand extends AbstractAgentCommand
 		$this
 			->addArgument('name', InputArgument::REQUIRED, 'Lower-case name shown on the tiles, e.g. "dot"')
 			->addOption('submissions', null, InputOption::VALUE_REQUIRED, 'Submissions per 12 hours (default 30)')
-			->addOption('pending', null, InputOption::VALUE_REQUIRED, 'Unreviewed tiles allowed at once (default 200)');
+			->addOption('pending', null, InputOption::VALUE_REQUIRED, 'Unreviewed tiles allowed at once (default 200)')
+			->addOption('corrections', null, InputOption::VALUE_REQUIRED, 'Corrections per 12 hours (default 60)')
+			->addOption('corrections-pending', null, InputOption::VALUE_REQUIRED, 'Corrections waiting for review at once (default 300)');
 	}
 
 	#[Override]
@@ -30,9 +33,13 @@ class CreateAgentCommand extends AbstractAgentCommand
 		$io = new SymfonyStyle($input, $output);
 		$name = (string)$input->getArgument('name');
 		try {
-			$submissions = self::limit($input->getOption('submissions'), 'submissions');
-			$pending = self::limit($input->getOption('pending'), 'pending');
-			$token = $this->manager->create($name, $submissions, $pending, null);
+			$limits = new AgentLimits(
+				self::limit($input->getOption('submissions'), 'submissions'),
+				self::limit($input->getOption('pending'), 'pending'),
+				self::limit($input->getOption('corrections'), 'corrections'),
+				self::limit($input->getOption('corrections-pending'), 'corrections-pending'),
+			);
+			$token = $this->manager->create($name, $limits, null);
 		} catch (InvalidArgumentException $exception) {
 			$io->error($exception->getMessage());
 			return Command::FAILURE;

@@ -2,6 +2,7 @@
 
 namespace App\Tests\Controller;
 
+use App\DTO\AgentLimits;
 use App\Entity\AdminUser;
 use App\Entity\AgentAccount;
 use App\Entity\HolidayBlacklistEntry;
@@ -257,7 +258,7 @@ class AgentProposalControllerTest extends WebTestCase
 
 	public function testSubmissionLimitAnswers429WithRetryAfter(): void
 	{
-		$this->agent->setLimits(2, null);
+		$this->agent->setLimits(new AgentLimits(submissions: 2));
 		$this->entityManager->flush();
 
 		$this->submit(['name' => 'Dzień Kota', 'day' => 17, 'month' => 2, 'source_url' => self::SOURCE]);
@@ -274,7 +275,7 @@ class AgentProposalControllerTest extends WebTestCase
 
 	public function testExistsDoesNotUseUpTheLimit(): void
 	{
-		$this->agent->setLimits(1, null);
+		$this->agent->setLimits(new AgentLimits(submissions: 1));
 		$this->entityManager->flush();
 
 		$this->submit(['name' => 'Dzień Liczby Pi', 'day' => 14, 'month' => 3, 'source_url' => self::SOURCE]);
@@ -290,7 +291,7 @@ class AgentProposalControllerTest extends WebTestCase
 
 	public function testRunawayBackstopStopsAnAgentLoopingOnDuplicates(): void
 	{
-		$this->agent->setLimits(1, null);
+		$this->agent->setLimits(new AgentLimits(submissions: 1));
 		$this->entityManager->flush();
 
 		for ($i = 0; $i < AgentQuota::RUNAWAY_FACTOR; $i++) {
@@ -307,7 +308,7 @@ class AgentProposalControllerTest extends WebTestCase
 
 	public function testFullReviewQueueStopsTheAgent(): void
 	{
-		$this->agent->setLimits(null, 1);
+		$this->agent->setLimits(new AgentLimits(pending: 1));
 		$this->entityManager->flush();
 
 		$this->submit(['name' => 'Dzień Kota', 'day' => 17, 'month' => 2, 'source_url' => self::SOURCE]);

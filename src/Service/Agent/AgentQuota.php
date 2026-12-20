@@ -3,9 +3,12 @@
 namespace App\Service\Agent;
 
 use App\Entity\AgentAccount;
+use App\Entity\HolidayCorrection;
 use App\Entity\HolidayImportDescription;
 use App\Entity\HolidayImportSubmission;
+use App\Enum\CorrectionVerdict;
 use App\Enum\SubmissionVerdict;
+use App\Service\Correction\CorrectionService;
 use App\Service\Import\HolidayImportService;
 use DateInterval;
 use DateTimeImmutable;
@@ -22,6 +25,11 @@ use Doctrine\ORM\EntityManagerInterface;
  *   description merge count here and nowhere else;
  * - at most `pendingLimit` tiles of its own waiting for review. This one ties the agent's pace to the
  *   admin's: an unreviewed queue stops the agent instead of growing past what anyone will read.
+ *
+ * Corrections (`/agent/corrections`) are a queue of their own with the same three limits and their own
+ * defaults, counted from the corrections table: filed ones ("created", "replaced") against
+ * `correctionLimit`, every request against RUNAWAY_FACTOR times that, and corrections with a change
+ * still waiting against `correctionPendingLimit`. Neither queue can use up the other's.
  */
 class AgentQuota
 {
@@ -30,10 +38,13 @@ class AgentQuota
 	public const int DEFAULT_PENDING = 200;
 	public const int RUNAWAY_FACTOR = 10;
 	public const array ACCEPTED = [SubmissionVerdict::CREATED, SubmissionVerdict::JOINED];
+	public const int DEFAULT_CORRECTIONS = 60;
+	public const int DEFAULT_CORRECTIONS_PENDING = 300;
 
 	public function __construct(
 		private readonly EntityManagerInterface $entityManager,
 		private readonly HolidayImportService   $importService,
+		private readonly CorrectionService      $corrections,
 	)
 	{
 	}
@@ -131,5 +142,65 @@ class AgentQuota
 	public function pending(AgentAccount $agent): int
 	{
 		return $this->importService->pendingCount($agent);
+	}
+
+	public function correctionLimit(AgentAccount $agent): int
+	{
+		return $agent->correctionLimit ?? self::DEFAULT_CORRECTIONS;
+	}
+
+	public function correctionPendingLimit(AgentAccount $agent): int
+	{
+		return $agent->correctionPendingLimit ?? self::DEFAULT_CORRECTIONS_PENDING;
+	}
+
+	public function correctionRunawayLimit(AgentAccount $agent): int
+	{
+		return $this->correctionLimit($agent) * self::RUNAWAY_FACTOR;
+	}
+
+	public function correctionsLeft(AgentAccount $agent, DateTimeImmutable $now): int
+	{
+		return max(0, $this->correctionLimit($agent) - count($this->recentCorrections($agent, $now, true)));
+	}
+
+	/**
+	 * @return int|null seconds until one more filed correction fits the window, or null when one fits now
+	 */
+	public function correctionRetryAfter(AgentAccount $agent, DateTimeImmutable $now): ?int
+	{
+		return self::wait($this->recentCorrections($agent, $now, true), $this->correctionLimit($agent), $now);
+	}
+
+	/**
+	 * @return int|null seconds until one more correction request of any verdict fits the backstop, or null
+	 */
+	public function correctionRunawayRetryAfter(AgentAccount $agent, DateTimeImmutable $now): ?int
+	{
+		return self::wait($this->recentCorrections($agent, $now, false), $this->correctionRunawayLimit($agent), $now);
+	}
+
+	public function pendingCorrections(AgentAccount $agent): int
+	{
+		return $this->corrections->pendingCount($agent);
+	}
+
+	/**
+	 * @return list<DateTimeImmutable> oldest first
+	 */
+	private function recentCorrections(AgentAccount $agent, DateTimeImmutable $now, bool $filedOnly): array
+	{
+		$dql = 'SELECT c.createdAt AS createdAt FROM ' . HolidayCorrection::class . ' c
+			WHERE c.agent = :agent AND c.createdAt > :since';
+		if ($filedOnly) {
+			$dql .= ' AND c.verdict IN (:verdicts)';
+		}
+		$query = $this->entityManager->createQuery($dql . ' ORDER BY c.createdAt ASC')
+			->setParameter('agent', $agent)
+			->setParameter('since', $now->sub(new DateInterval(self::WINDOW)), 'datetimetz_immutable');
+		if ($filedOnly) {
+			$query->setParameter('verdicts', [CorrectionVerdict::CREATED->value, CorrectionVerdict::REPLACED->value]);
+		}
+		return array_map(fn(array $row) => $row['createdAt'], $query->getArrayResult());
 	}
 }

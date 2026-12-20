@@ -2,6 +2,7 @@
 
 namespace App\Controller;
 
+use App\DTO\AgentLimits;
 use App\Entity\AdminUser;
 use App\Entity\AgentAccount;
 use App\Repository\AgentAccountRepository;
@@ -76,12 +77,7 @@ class AdminAgentController extends AbstractController
 		}
 		try {
 			$name = trim((string)($payload['name'] ?? ''));
-			$token = $this->manager->create(
-				$name,
-				self::limit($payload['submissions'] ?? null),
-				self::limit($payload['pending'] ?? null),
-				$this->admin()->username
-			);
+			$token = $this->manager->create($name, self::limitsFrom($payload), $this->admin()->username);
 		} catch (InvalidArgumentException $exception) {
 			return $this->json(['error' => $exception->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
 		}
@@ -135,12 +131,7 @@ class AdminAgentController extends AbstractController
 			return $this->json(['error' => 'Invalid request.'], Response::HTTP_BAD_REQUEST);
 		}
 		try {
-			$this->manager->setLimits(
-				$agent,
-				self::limit($payload['submissions'] ?? null),
-				self::limit($payload['pending'] ?? null),
-				$this->admin()->username
-			);
+			$this->manager->setLimits($agent, self::limitsFrom($payload), $this->admin()->username);
 		} catch (InvalidArgumentException $exception) {
 			return $this->json(['error' => $exception->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
 		}
@@ -194,6 +185,19 @@ class AdminAgentController extends AbstractController
 	 *
 	 * @throws InvalidArgumentException
 	 */
+	/**
+	 * @param array<string, mixed> $payload
+	 */
+	private static function limitsFrom(array $payload): AgentLimits
+	{
+		return new AgentLimits(
+			self::limit($payload['submissions'] ?? null),
+			self::limit($payload['pending'] ?? null),
+			self::limit($payload['corrections'] ?? null),
+			self::limit($payload['corrections_pending'] ?? null),
+		);
+	}
+
 	private static function limit(mixed $value): ?int
 	{
 		if ($value === null || $value === '') {
