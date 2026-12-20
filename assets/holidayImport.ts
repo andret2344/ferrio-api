@@ -28,6 +28,14 @@ async function postJson(url: string, token: string, body: Record<string, unknown
     return payload;
 }
 
+/**
+ * Folds case and diacritics, so "dzien" finds "Dzień" - as the holiday search does. "ł" has no
+ * decomposition in Unicode and is mapped by hand.
+ */
+function fold(text: string): string {
+    return text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/ł/g, 'l');
+}
+
 function fromHtml(html: string): HTMLElement | null {
     const template = document.createElement('template');
     template.innerHTML = html.trim();
@@ -104,7 +112,7 @@ class Inbox {
             const field = this.page.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-inbox-filter="${name}"]`);
             return field ? field.value.trim().toLowerCase() : '';
         };
-        const name = value('name');
+        const name = fold(value('name'));
         const status = value('status');
         const source = value('source');
         const country = value('country');
@@ -113,7 +121,7 @@ class Inbox {
             const statuses = (row.dataset.status ?? '').split(' ');
             const sources = (row.dataset.sources ?? '').toLowerCase().split(' ');
             const countries = (row.dataset.countries ?? '').toLowerCase().split(' ');
-            row.hidden = (name !== '' && !(row.dataset.name ?? '').includes(name))
+            row.hidden = (name !== '' && !fold(row.dataset.name ?? '').includes(name))
                 || (status !== '' && !statuses.includes(status))
                 || (source !== '' && !sources.includes(source))
                 || (country !== '' && !countries.includes(country))
