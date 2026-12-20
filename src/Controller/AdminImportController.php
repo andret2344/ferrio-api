@@ -317,6 +317,7 @@ class AdminImportController extends AbstractController
 	 * render a tile identically.
 	 *
 	 * @param list<ImportTile> $tiles
+	 *
 	 * @return list<array<string, mixed>>
 	 */
 	private function tileViews(array $tiles): array
@@ -333,7 +334,7 @@ class AdminImportController extends AbstractController
 			}
 		}
 		$keyNames = $this->importService->keyNames(array_values(array_unique($keys)));
-		$stored = $this->importService->storedHolidays(array_values(array_unique($keys)));
+		$stored = $this->importService->evaluator()->only(array_values(array_unique($keys)));
 		$countryNames = [];
 		foreach ($this->entityManager->getRepository(Country::class)->findAll() as $country) {
 			$countryNames[$country->isoCode] = $country->englishName;
@@ -350,6 +351,7 @@ class AdminImportController extends AbstractController
 	 * @param array<string, HolidayCandidate> $stored
 	 * @param array<string, string> $countryNames
 	 * @param array<string, string> $tagNames
+	 *
 	 * @return array<string, mixed>
 	 */
 	private static function tileView(ImportTile $tile, array $keyNames, array $stored, array $countryNames, array $tagNames): array
@@ -390,18 +392,17 @@ class AdminImportController extends AbstractController
 
 		$distinctFrom = [];
 		foreach ($candidate->distinctFrom ?? [] as $key) {
-			[$kind, $metadataId] = explode(':', $key, 2);
-			$holiday = $stored[$key] ?? null;
-			$distinctFrom[] = [
-				'kind' => $kind,
-				'id' => (int)$metadataId,
-				'name' => $keyNames[$key] ?? 'a holiday deleted since',
-				'day' => $holiday?->day,
-				'month' => $holiday?->month,
-				'country' => $holiday?->countryCode,
-				'countryName' => $countryNames[(string)$holiday?->countryCode] ?? null,
-			];
+			if (isset($stored[$key])) {
+				$distinctFrom[] = self::storedView($stored[$key], $countryNames);
+			} else {
+				[$kind, $metadataId] = explode(':', $key, 2);
+				$distinctFrom[] = ['kind' => $kind, 'id' => (int)$metadataId, 'name' => 'a holiday deleted since', 'day' => null, 'month' => null, 'country' => null];
+			}
 		}
+		$alternatives = array_map(fn(array $alternative) => self::storedView($alternative['candidate'], $countryNames) + [
+				'score' => $alternative['score'],
+				'sameDate' => $primary !== null && $alternative['candidate']->day === $primary['day'] && $alternative['candidate']->month === $primary['month'],
+			], $tile->alternatives);
 
 		$versions = array_map(fn(HolidayImportDescription $description) => [
 			'version' => $description->version,
@@ -425,8 +426,9 @@ class AdminImportController extends AbstractController
 			'dates' => $candidate->sortedDates(),
 			'month' => $primary['month'] ?? null,
 			'conflictingDates' => $tile->conflictingDates,
-			'match' => $tile->match,
-			'alternatives' => $tile->alternatives,
+			'match' => $tile->match === null ? null : self::storedView($tile->match, $countryNames),
+			'alternatives' => $alternatives,
+			'elsewhere' => array_map(fn(HolidayCandidate $holiday) => self::storedView($holiday, $countryNames), $tile->elsewhere),
 			'verification' => $candidate->verification,
 			'verifiedAt' => $candidate->verifiedAt,
 			'contributors' => $contributors,
@@ -439,6 +441,29 @@ class AdminImportController extends AbstractController
 			'distinctFrom' => $distinctFrom,
 			'description' => $tile->currentDescription(),
 			'descriptionVersions' => $versions,
+		];
+	}
+
+	/**
+	 * A stored holiday as the tile shows it: name, link target, date and country.
+	 *
+	 * @param array<string, string> $countryNames
+	 *
+	 * @return array{kind: string, id: int, name: string, day: ?int, month: ?int, country: array{code: string, name: string}|null}
+	 */
+	private static function storedView(HolidayCandidate $holiday, array $countryNames): array
+	{
+		$country = null;
+		if ($holiday->countryCode !== null) {
+			$country = ['code' => $holiday->countryCode, 'name' => $countryNames[$holiday->countryCode] ?? $holiday->countryCode];
+		}
+		return [
+			'kind' => $holiday->kind,
+			'id' => $holiday->metadataId,
+			'name' => $holiday->name,
+			'day' => $holiday->day,
+			'month' => $holiday->month,
+			'country' => $country,
 		];
 	}
 
@@ -466,11 +491,13 @@ class AdminImportController extends AbstractController
 			if ($submission->agent !== null) {
 				$key = 'agent:' . $submission->agent->name;
 				$entry = ['name' => $submission->agent->name, 'kind' => 'agent', 'count' => 0];
-			} elseif ($submission->admin !== null) {
-				$key = 'admin:' . $submission->admin->username;
-				$entry = ['name' => $submission->admin->username, 'kind' => 'admin', 'count' => 0];
 			} else {
-				continue;
+				if ($submission->admin !== null) {
+					$key = 'admin:' . $submission->admin->username;
+					$entry = ['name' => $submission->admin->username, 'kind' => 'admin', 'count' => 0];
+				} else {
+					continue;
+				}
 			}
 			$contributors[$key] ??= $entry;
 			$contributors[$key]['count']++;

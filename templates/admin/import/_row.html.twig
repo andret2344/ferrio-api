@@ -29,7 +29,7 @@
 			{% if tile.dates|length > 1 %}<span class='import-status import-status-date_mismatch'>+{{ tile.dates|length - 1 }}</span>{% endif %}
 		{% endif %}
 		{% for country in tile.countries %}
-			<span class='inbox-flag' title='{{ country.name }}{{ country.count > 1 ? ', ' ~ country.count ~ ' times' : '' }}'>{{ country.code|flag }}</span>
+			<span class='inbox-flag' title='{{ country.name }}{{ country.count > 1 ? ', ' ~ country.count ~ ' times' : '' }}'>{{ country.code }}</span>
 		{% endfor %}
 	</span>
 	<span class='inbox-row-status'>

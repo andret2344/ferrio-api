@@ -9,6 +9,7 @@ use App\Entity\CategoryTranslation;
 use App\Entity\HolidayImportCandidate;
 use App\Entity\HolidayImportSubmission;
 use App\Entity\Language;
+use App\Enum\ImportCandidateStatus;
 use App\Security\AgentToken;
 use App\Service\Import\HolidayImportService;
 use App\Tests\Fixture\AdminUserFixture;
@@ -194,23 +195,50 @@ class AgentProposalDetailsTest extends WebTestCase
 		self::assertIsInt($body['id']);
 	}
 
-	public function testDistinctAnswerCoversEveryStoredHolidayOfThatNameFromAnotherCountry(): void
+	public function testATileOfAnotherCountryIsNotMatchedToAStoredHolidayOfThatName(): void
 	{
 		// A second British "Dzień Pierwszy Marca" on another date, as one name is stored for many countries.
-		$this->entityManager->getConnection()->executeStatement(
-			"UPDATE fixed_holiday SET name = ? WHERE language_code = 'pl' AND name = ?",
-			[self::STORED_GB, PolishHolidayFixture::FIXED_0314_NAME]
-		);
-		$this->entityManager->getConnection()->executeStatement(
-			"UPDATE fixed_holiday_metadata SET country_code = 'GB' WHERE id = 2"
-		);
+		$this->storeSecondBritishFirstOfMarch();
 
 		$this->submit($this->firstOfMarch('PL', 'distinct'));
 
-		$tiles = $this->tiles();
+		$tiles = static::getContainer()->get(HolidayImportService::class)->tiles();
 		self::assertCount(1, $tiles);
-		self::assertTrue($tiles[0]->isDistinctFrom('fixed:1'));
-		self::assertTrue($tiles[0]->isDistinctFrom('fixed:2'), 'Or the panel would match the tile to the next one');
+		self::assertSame(ImportCandidateStatus::MISSING, $tiles[0]->status, 'Not a date conflict with the other British one');
+		self::assertSame(['fixed:2'], array_map(fn($holiday) => $holiday->key(), $tiles[0]->elsewhere));
+	}
+
+	public function testOwnCountryHolidayOfTheNameIsTheOneCompared(): void
+	{
+		$this->storeSecondBritishFirstOfMarch();
+		$this->entityManager->getConnection()->executeStatement("UPDATE fixed_holiday_metadata SET country_code = 'PL' WHERE id = 2");
+
+		$body = $this->submit($this->firstOfMarch('PL'));
+
+		self::assertSame('created', $body['verdict'], 'The Polish one exists on 14 March, so no question about the British one');
+		$tiles = static::getContainer()->get(HolidayImportService::class)->tiles();
+		self::assertSame(ImportCandidateStatus::DATE_MISMATCH, $tiles[0]->status);
+		self::assertSame('fixed:2', $tiles[0]->match?->key());
+	}
+
+	public function testSameAnswerLinksTheTileToTheStoredHolidayOfAnotherCountry(): void
+	{
+		$body = $this->submit(['day' => 2] + $this->firstOfMarch('PL', 'same'));
+
+		self::assertSame('created', $body['verdict']);
+		$tiles = static::getContainer()->get(HolidayImportService::class)->tiles();
+		self::assertSame(ImportCandidateStatus::DATE_MISMATCH, $tiles[0]->status, 'The agent said it is the British holiday on another date');
+		self::assertSame('fixed:1', $tiles[0]->match?->key());
+	}
+
+	private function storeSecondBritishFirstOfMarch(): void
+	{
+		$connection = $this->entityManager->getConnection();
+		$connection->executeStatement(
+			"UPDATE fixed_holiday SET name = ? WHERE language_code = 'pl' AND name = ?",
+			[self::STORED_GB, PolishHolidayFixture::FIXED_0314_NAME]
+		);
+		$connection->executeStatement("UPDATE fixed_holiday_metadata SET country_code = 'GB' WHERE id = 2");
 	}
 
 	public function testSameAnswerIsTheStoredHoliday(): void
@@ -288,7 +316,7 @@ class AgentProposalDetailsTest extends WebTestCase
 
 		self::assertResponseIsSuccessful();
 		$kota = $crawler->filter('[data-import-tile]')->reduce(fn($node) => $node->attr('data-name') === 'Dzień Kota');
-		self::assertSame('Poland', $kota->filter('.inbox-flag')->attr('title'));
+		self::assertSame('PL · Poland', $kota->filter('.inbox-chip-country')->text());
 		self::assertStringContainsString('Zwierzęta', $kota->filter('.inbox-chip-tag')->text());
 		self::assertStringContainsString('Brakuje tagu', $kota->filter('.inbox-note')->text());
 		self::assertStringContainsString('Opis v1.', $kota->filter('.inbox-description')->first()->text());

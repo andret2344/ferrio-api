@@ -34,6 +34,13 @@ merges a description. No edit otherwise (resubmitting appends), no read access t
 `docs/agent-instructions.md` is the text the user pastes into an agent: change it together with any
 change to the endpoints, verdicts, errors or limits.
 
+```bash
+php bin/console app:agent:create <name> [--submissions=N] [--pending=N] [--corrections=N] [--corrections-pending=N]
+php bin/console app:agent:rotate|disable|enable <name>
+php bin/console app:agent:limits <name> [--submissions=N|default] [--pending=N|default] [--corrections=N|default] [--corrections-pending=N|default]
+```
+The token is printed once.
+
 Isolation is structural - keep it that way:
 - `agent` firewall (`^/agent(/|$)`, stateless, before `main`) with Symfony's `access_token` and
   `AgentTokenHandler`. Header only; a token in the query string is not read (access logs).
@@ -76,13 +83,16 @@ Rules the code relies on:
   endpoint serves, else 422), `note` (500, one line), and `description_pl` + `name_en` +
   `description_en` - all three or none, 4000 chars, line breaks the only control characters allowed.
   Stored on the submission as given, no FK (a deleted tag or country never breaks the history).
-- **Country conflicts** replace a country-aware matcher (`HolidayNameMatcher` stays name-only): when
-  the name matches a stored holiday or only tiles of *other* countries, and both sides name a country,
+- **Country conflicts** (`HolidayNameMatcher` stays name-only; the country is weighed next to it): the
+  stored holiday compared is the agent's country's one of that name when there is one. When the name
+  matches a stored holiday or only tiles of *other* countries, and both sides name a country,
   the verdict is `conflict` (200, nothing filed, counts only toward the backstop) with what it
   matched - a stored holiday in full, another proposal by name and countries only. The agent resends
   with `conflict_resolution` `same` / `distinct` + `conflict_reason`. `distinct` from a stored holiday
-  is kept on the tile (`distinct_from`, also a decision `pruneResolved` keeps), and `rank()` skips that
-  holiday, or the tile would resolve against it and vanish. A tile already distinct from it for the
+  is kept on the tile (`distinct_from`, also a decision `pruneResolved` keeps); the panel would keep them
+  apart anyway (`TileEvaluator` - another country is another holiday), but the record lets a later agent
+  of that country skip the question. `same` links the tile to that holiday, the only way the panel
+  compares a tile with a holiday of another country. A tile already distinct from it for the
   agent's country takes later proposals without asking. Among tiles sharing a name: with a country the
   one carrying it, else one without countries; without a country (and every paste) the oldest. The
   blacklist is checked after the conflict and cannot be answered away. An answer sent where nothing

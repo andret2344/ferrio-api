@@ -3955,7 +3955,9 @@ html.sidebar-collapsed .section-manage-main {
   }
 
   .inbox-flag {
-    font-size: 13px;
+    font-size: 11px;
+    letter-spacing: 0.5px;
+    color: #a0a0c8;
     cursor: default;
   }
 
@@ -3989,11 +3991,6 @@ html.sidebar-collapsed .section-manage-main {
     }
   }
 
-  .inbox-detail-flags {
-    margin-left: auto;
-    font-size: 18px;
-  }
-
   .inbox-chips {
     display: flex;
     flex-wrap: wrap;
@@ -4010,6 +4007,18 @@ html.sidebar-collapsed .section-manage-main {
     padding: 1px 9px;
     font-size: 12px;
     color: #c0c0e0;
+  }
+
+  .inbox-chips-separator {
+    align-self: stretch;
+    width: 1px;
+    margin: 2px 4px;
+    background: #2a2a5a;
+  }
+
+  .inbox-elsewhere {
+    padding-left: 18px;
+    font-size: 13px;
   }
 
   .inbox-chip-missing {

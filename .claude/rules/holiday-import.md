@@ -72,7 +72,9 @@ the toolbar's Paste button; no URL fetching, on purpose: a server-side fetch dra
 Cloudflare and would need SSRF guards) become **tiles** that persist in `holiday_import_candidate`
 (`HolidayImportCandidate`) until settled. The page is an inbox: a list (`_row.html.twig`, filtered client-side by
 name, status, source, country and month through `data-*`) beside the selected tile's detail (`_tile.html.twig`);
-below 900 px the list, then the detail. Keys: J/K move, A adds as fixed, R rejects, C checks.
+below 900 px the list, then the detail. The detail's head is the name, status and contributor chips; under it the
+dates, the countries as text pills ("HT · Haiti" - Windows renders no flag emoji, only the letters) and, after a
+vertical separator, the tags. Keys: J/K move, A adds as fixed, R rejects, C checks.
 
 `HolidayImportService` owns the logic, reusing `HolidayTextParser`, `HolidayDiffService` and `HolidayNameMatcher`:
 
@@ -82,7 +84,12 @@ below 900 px the list, then the detail. Keys: J/K move, A adds as fixed, R rejec
 - A tile keeps every date the sources gave (`dates`, `"day.month"` => number of pastes); a date counts once per
   paste. Disagreeing dates stay on one tile, because the disagreement is the information.
 - A tile's status (`ImportCandidateStatus`: missing / ambiguous / date_mismatch / resolved) is **computed on every
-  render, never stored**. That is what makes a tile vanish once its holiday exists, whichever page added it;
+  render, never stored**, by `TileEvaluator` (one per request, `HolidayImportService::evaluator()`). Names go through
+  the matcher; the **country** decides which same-name holidays may be this one: a stored holiday of another country
+  than any the tile's submissions gave is a different holiday - not a match, not a close match - and is listed in
+  "Same name in other countries" (`ImportTile::elsewhere`). A country missing on either side (a paste, an
+  international holiday) rules nothing out; a link wins over the country. Computing it on read is what makes a
+  tile vanish once its holiday exists, whichever page added it;
   "Add" (`[+ Fixed | + Floating]`) opens `admin_holiday_new?tile=ID`, which takes `HolidayImportService::prefill`:
   the name, the date (fixed only), the country agents gave most often, every tag, the merged description in
   both languages marked AI-generated, and the URL the web check found - else an agent's URL, marked "not
@@ -92,10 +99,9 @@ below 900 px the list, then the detail. Keys: J/K move, A adds as fixed, R rejec
 - Decisions: "This is it" links an ambiguous tile to a stored holiday (`linked_kind` / `linked_metadata_id`, an
   alias remembered across pastes); "Ignore" on a date conflict stores the *pair* `stored>source`
   (`ignored_date_pairs`), so a third date or an edited stored date brings the tile back; "Different holiday" on a
-  date conflict adds to `distinct_from` every fixed holiday the matcher takes for the name, not only the one shown
-  (one name is often stored for many countries - "Święto Niepodległości"), except those on one of the tile's dates;
-  it drops a link to them, so the tile ranks without them and gets "Add". An agent's `distinct` answer likewise adds
-  every same-name holiday of another country. The tile lists them with date and country; "Remove" deletes the row
+  date conflict (same country, or no country) adds to `distinct_from` every fixed holiday the matcher takes for the
+  name except those on one of the tile's dates, and drops a link to them, so the tile ranks without them and gets
+  "Add". The tile lists them with date and country; "Remove" deletes the row
   (it returns on the next paste mentioning it); "Reject" moves it to `holiday_blacklist`
   (`HolidayBlacklistEntry`, `BlacklistReason`, comment required only for `other`). Blacklisted names are skipped
   on later pastes and reported in a collapsed "Skipped N previously rejected" list - never dropped silently.

@@ -172,20 +172,14 @@ class HolidayImportService
 		$country = $proposal->details->countryCode;
 		$answer = $proposal->conflictAnswer;
 
-		$candidates = $this->diffService->candidates();
-		$row = $this->diffService->diff([new ParsedHoliday(0, $name, $name, $day, $month)], $candidates)[0];
 		$now = new DateTimeImmutable();
 		$tokens = HolidayNameMatcher::tokens($name);
 		$matching = $this->matchingTiles($tokens);
 		$tileCountries = $this->tileCountries(array_map(fn(HolidayImportCandidate $tile) => $tile->id, $matching));
-
-		$stored = null;
-		if (in_array($row->status, [HolidayDiffStatus::EXACT, HolidayDiffStatus::FLOATING_MATCH, HolidayDiffStatus::DATE_MISMATCH], true)) {
-			$stored = $row->candidate;
-		}
+		['stored' => $stored, 'dateDiffers' => $dateDiffers] = $this->storedFor($proposal, $tokens);
 
 		$distinctFrom = null;
-		$extraDistinct = [];
+		$linkTo = null;
 		$conflictWith = null;
 		$preferred = null;
 		if ($stored !== null && $country !== null && $stored->countryCode !== null && $stored->countryCode !== $country) {
@@ -206,20 +200,17 @@ class HolidayImportService
 			} else {
 				$conflictWith = $stored->key();
 				if ($answer->resolution === ConflictResolution::DISTINCT) {
-					// Not just the holiday it was asked about: a name shared by many countries would
-					// otherwise match the next one of them on the panel, conflict after conflict.
 					$distinctFrom = $stored->key();
-					foreach (self::sameName($tokens, $candidates) as $other) {
-						if ($other->countryCode !== null && $other->countryCode !== $country) {
-							$extraDistinct[] = $other->key();
-						}
-					}
 					$stored = null;
+				} else {
+					// The tile carries another country than this holiday, so only a link makes the
+					// panel compare them.
+					$linkTo = $stored;
 				}
 			}
 		}
 
-		if ($stored !== null && $row->status !== HolidayDiffStatus::DATE_MISMATCH) {
+		if ($stored !== null && !$dateDiffers) {
 			$this->record($agent, $proposal, SubmissionVerdict::EXISTS, null, $now, $conflictWith);
 			return new SubmissionResult(SubmissionVerdict::EXISTS, $stored->name);
 		}
@@ -260,21 +251,15 @@ class HolidayImportService
 		if ($distinctFrom !== null) {
 			$tile->markDistinctFrom($distinctFrom);
 		}
-		foreach ($extraDistinct as $key) {
-			$tile->markDistinctFrom($key);
+		if ($linkTo !== null) {
+			$tile->link($linkTo->kind, $linkTo->metadataId);
 		}
 		if (!$this->hasContributedDate($agent, $tile, $day, $month)) {
 			$tile->addDate($day, $month);
 		}
 		$submission = $this->record($agent, $proposal, $verdict, $tile->id, $now, $conflictWith);
 
-		$current = $this->currentDescription($tile->id);
-		$description = $proposal->details->description;
-		if ($description !== null && $current === null) {
-			$current = new HolidayImportDescription($tile->id, 1, $agent, $submission->id, $description, $now);
-			$this->entityManager->persist($current);
-			$this->entityManager->flush();
-		}
+		$current = $this->firstDescription($agent, $tile, $submission, $proposal->details->description, $now);
 
 		$matchedName = null;
 		if ($verdict === SubmissionVerdict::JOINED) {
@@ -374,11 +359,9 @@ class HolidayImportService
 		if ($ids === []) {
 			return 0;
 		}
-		$candidates = $this->diffService->candidates();
-		$index = self::index($candidates);
 		$pending = 0;
-		foreach ($this->entityManager->getRepository(HolidayImportCandidate::class)->findBy(['id' => $ids]) as $tile) {
-			if ($this->evaluate($tile, $candidates, $index)->status !== ImportCandidateStatus::RESOLVED) {
+		foreach ($this->evaluateAll($this->entityManager->getRepository(HolidayImportCandidate::class)->findBy(['id' => $ids])) as $tile) {
+			if ($tile->status !== ImportCandidateStatus::RESOLVED) {
 				$pending++;
 			}
 		}
@@ -397,17 +380,14 @@ class HolidayImportService
 		if ($submissions === []) {
 			return [];
 		}
-		$candidates = $this->diffService->candidates();
-		$index = self::index($candidates);
-
 		$tileIds = array_values(array_unique(array_filter(array_map(
 			fn(HolidayImportSubmission $submission) => $submission->candidateId,
 			$submissions
 		), fn(?int $id) => $id !== null)));
 		$tilesById = [];
 		if ($tileIds !== []) {
-			foreach ($this->entityManager->getRepository(HolidayImportCandidate::class)->findBy(['id' => $tileIds]) as $tile) {
-				$tilesById[$tile->id] = $tile;
+			foreach ($this->evaluateAll($this->entityManager->getRepository(HolidayImportCandidate::class)->findBy(['id' => $tileIds])) as $tile) {
+				$tilesById[$tile->candidate->id] = $tile;
 			}
 		}
 
@@ -427,7 +407,7 @@ class HolidayImportService
 				$orphans[] = $submission;
 				continue;
 			}
-			if ($this->evaluate($tile, $candidates, $index)->status === ImportCandidateStatus::RESOLVED) {
+			if ($tile->status === ImportCandidateStatus::RESOLVED) {
 				$fates[$submission->id] = SubmissionFate::ADDED;
 			} else {
 				$fates[$submission->id] = SubmissionFate::PENDING;
@@ -439,7 +419,7 @@ class HolidayImportService
 				fn(HolidayImportSubmission $submission) => new ParsedHoliday(0, $submission->name, $submission->name, $submission->day, $submission->month),
 				$orphans
 			);
-			$rows = $this->diffService->diff($parsed, $candidates);
+			$rows = $this->diffService->diff($parsed, $this->diffService->candidates());
 			$blacklist = $this->blacklistWithTokens();
 			foreach ($orphans as $position => $submission) {
 				$status = $rows[$position]->status;
@@ -462,15 +442,10 @@ class HolidayImportService
 	 */
 	public function tiles(): array
 	{
-		$candidates = $this->diffService->candidates();
-		$index = self::index($candidates);
-		$tiles = [];
-		foreach ($this->entityManager->getRepository(HolidayImportCandidate::class)->findAll() as $candidate) {
-			$tile = $this->evaluate($candidate, $candidates, $index);
-			if ($tile->status !== ImportCandidateStatus::RESOLVED) {
-				$tiles[] = $tile;
-			}
-		}
+		$tiles = array_filter(
+			$this->evaluateAll($this->entityManager->getRepository(HolidayImportCandidate::class)->findAll()),
+			fn(ImportTile $tile) => $tile->status !== ImportCandidateStatus::RESOLVED
+		) |> array_values(...);
 		$tiles = $this->withSubmissions($tiles);
 		usort($tiles, function (ImportTile $left, ImportTile $right): int {
 			$leftDate = $left->candidate->primaryDate() ?? ['month' => 13, 'day' => 32];
@@ -486,8 +461,7 @@ class HolidayImportService
 
 	public function tile(HolidayImportCandidate $candidate): ImportTile
 	{
-		$candidates = $this->diffService->candidates();
-		return $this->withSubmissions([$this->evaluate($candidate, $candidates, self::index($candidates))])[0];
+		return $this->withSubmissions($this->evaluateAll([$candidate]))[0];
 	}
 
 	/**
@@ -661,14 +635,14 @@ class HolidayImportService
 		foreach ($candidate->sortedDates() as $date) {
 			$dates[$date['day'] . '.' . $date['month']] = true;
 		}
-		foreach (self::sameName(HolidayNameMatcher::tokens($candidate->name), $this->diffService->candidates()) as $other) {
+		foreach ($this->evaluator()->sameName(HolidayNameMatcher::tokens($candidate->name)) as $other) {
 			// A stored holiday on one of the tile's dates would have resolved it, not conflicted.
 			if ($other->kind === 'fixed' && !isset($dates[$other->day . '.' . $other->month])) {
 				$keys[] = $other->key();
 			}
 		}
 		if ($candidate->isLinked()
-			&& in_array(self::key((string)$candidate->linkedKind, (int)$candidate->linkedMetadataId), $keys, true)) {
+			&& in_array(TileEvaluator::key((string)$candidate->linkedKind, (int)$candidate->linkedMetadataId), $keys, true)) {
 			$candidate->unlink();
 		}
 		foreach ($keys as $key) {
@@ -682,8 +656,7 @@ class HolidayImportService
 	 */
 	public function link(HolidayImportCandidate $candidate, string $kind, int $metadataId): void
 	{
-		$index = self::index($this->diffService->candidates());
-		if (!isset($index[self::key($kind, $metadataId)])) {
+		if (!$this->evaluator()->has(TileEvaluator::key($kind, $metadataId))) {
 			throw new InvalidArgumentException('That holiday does not exist.');
 		}
 		$candidate->link($kind, $metadataId);
@@ -697,82 +670,32 @@ class HolidayImportService
 	}
 
 	/**
-	 * @param HolidayCandidate[] $candidates
-	 * @param array<string, HolidayCandidate> $index
+	 * The stored holidays as they are now, ready to evaluate tiles against.
 	 */
-	private function evaluate(HolidayImportCandidate $tile, array $candidates, array $index): ImportTile
+	public function evaluator(): TileEvaluator
 	{
-		$match = null;
-		if ($tile->isLinked()) {
-			// A link to a holiday deleted since falls back to matching by name.
-			$match = $index[self::key((string)$tile->linkedKind, (int)$tile->linkedMetadataId)] ?? null;
-		}
-
-		if ($match === null) {
-			$ranked = self::rank($tile, $candidates);
-			$best = $ranked[0] ?? null;
-			if ($best === null || $best['score'] < HolidayNameMatcher::CANDIDATE_THRESHOLD) {
-				return new ImportTile($tile, ImportCandidateStatus::MISSING);
-			}
-			if ($best['score'] < HolidayNameMatcher::MATCH_THRESHOLD) {
-				$alternatives = array_values(array_filter(
-					array_slice($ranked, 0, self::MAX_ALTERNATIVES),
-					fn(array $entry) => $entry['score'] >= HolidayNameMatcher::CANDIDATE_THRESHOLD
-				));
-				return new ImportTile($tile, ImportCandidateStatus::AMBIGUOUS, null, $alternatives);
-			}
-			$match = $best['candidate'];
-		}
-
-		if ($match->kind === 'floating') {
-			// A floating holiday has no single date a source could contradict.
-			return new ImportTile($tile, ImportCandidateStatus::RESOLVED, $match);
-		}
-
-		$conflicts = [];
-		foreach ($tile->sortedDates() as $date) {
-			if ($date['day'] === $match->day && $date['month'] === $match->month) {
-				continue;
-			}
-			$pair = HolidayImportCandidate::datePair((int)$match->day, (int)$match->month, $date['day'], $date['month']);
-			if (!$tile->isPairIgnored($pair)) {
-				$conflicts[] = $date;
-			}
-		}
-		if ($conflicts === []) {
-			return new ImportTile($tile, ImportCandidateStatus::RESOLVED, $match);
-		}
-		return new ImportTile($tile, ImportCandidateStatus::DATE_MISMATCH, $match, [], $conflicts);
+		return new TileEvaluator($this->diffService->candidates());
 	}
 
 	/**
-	 * @param HolidayCandidate[] $candidates
-	 * @return list<array{candidate: HolidayCandidate, score: float}> best first; on equal scores a
-	 *         stored holiday on the tile's main date wins, so the order never depends on load order
+	 * @param HolidayImportCandidate[] $tiles
+	 * @return list<ImportTile> in the same order, each with the countries its submissions gave
 	 */
-	private static function rank(HolidayImportCandidate $tile, array $candidates): array
+	private function evaluateAll(array $tiles, ?TileEvaluator $evaluator = null): array
 	{
-		$tokens = HolidayNameMatcher::tokens($tile->name);
-		$primary = $tile->primaryDate();
-		$ranked = [];
-		foreach ($candidates as $candidate) {
-			if ($tile->isDistinctFrom($candidate->key())) {
-				continue;
+		$evaluator ??= $this->evaluator();
+		// A tile from this paste has no id before the flush - and no submissions, so no country, yet.
+		$ids = [];
+		foreach ($tiles as $tile) {
+			if (isset($tile->id)) {
+				$ids[] = $tile->id;
 			}
-			$score = HolidayNameMatcher::scoreTokens($tokens, $candidate->tokens);
-			if ($score <= 0.0) {
-				continue;
-			}
-			$sameDate = $primary !== null && $candidate->day === $primary['day'] && $candidate->month === $primary['month'];
-			$ranked[] = ['candidate' => $candidate, 'score' => $score, 'same_date' => $sameDate];
 		}
-		usort($ranked, function (array $left, array $right): int {
-			if ($left['score'] !== $right['score']) {
-				return $right['score'] <=> $left['score'];
-			}
-			return $right['same_date'] <=> $left['same_date'];
-		});
-		return array_map(fn(array $entry) => ['candidate' => $entry['candidate'], 'score' => $entry['score']], $ranked);
+		$countries = $this->tileCountries($ids);
+		return array_map(
+			fn(HolidayImportCandidate $tile) => $evaluator->evaluate($tile, array_keys($countries[self::idOrLast($tile)] ?? [])),
+			$tiles
+		) |> array_values(...);
 	}
 
 	/**
@@ -784,13 +707,10 @@ class HolidayImportService
 	 */
 	private function pruneResolved(array $tiles, array $candidates): void
 	{
-		$index = self::index($candidates);
-		foreach ($tiles as $tile) {
-			if ($tile->holdsDecision()) {
-				continue;
-			}
-			if ($this->evaluate($tile, $candidates, $index)->status === ImportCandidateStatus::RESOLVED) {
-				$this->entityManager->remove($tile);
+		$undecided = array_filter($tiles, fn(HolidayImportCandidate $tile) => !$tile->holdsDecision());
+		foreach ($this->evaluateAll($undecided, new TileEvaluator($candidates)) as $tile) {
+			if ($tile->status === ImportCandidateStatus::RESOLVED) {
+				$this->entityManager->remove($tile->candidate);
 			}
 		}
 	}
@@ -1046,39 +966,72 @@ class HolidayImportService
 	 * @return array<string, HolidayCandidate>
 	 */
 	/**
-	 * @param list<string> $tokens
-	 * @param HolidayCandidate[] $candidates
-	 * @return list<HolidayCandidate> the stored holidays the matcher takes for this name
+	 * The stored holiday the proposal is compared with. The diff ranks by name alone; with a country,
+	 * that country's holiday of the name is the one, not whichever country's sorts first.
+	 *
+	 * @param string[] $tokens
+	 * @return array{stored: ?HolidayCandidate, dateDiffers: bool}
 	 */
-	private static function sameName(array $tokens, array $candidates): array
+	private function storedFor(AgentProposal $proposal, array $tokens): array
 	{
-		return array_values(array_filter(
-			$candidates,
-			fn(HolidayCandidate $candidate) => HolidayNameMatcher::scoreTokens($tokens, $candidate->tokens) >= HolidayNameMatcher::MATCH_THRESHOLD
-		));
+		$candidates = $this->diffService->candidates();
+		$parsed = new ParsedHoliday(0, $proposal->name, $proposal->name, $proposal->day, $proposal->month);
+		$row = $this->diffService->diff([$parsed], $candidates)[0];
+		$matched = [HolidayDiffStatus::EXACT, HolidayDiffStatus::FLOATING_MATCH, HolidayDiffStatus::DATE_MISMATCH];
+		if (!in_array($row->status, $matched, true)) {
+			return ['stored' => null, 'dateDiffers' => false];
+		}
+		$country = $proposal->details->countryCode;
+		$own = null;
+		if ($country !== null) {
+			$own = self::ownCountry((new TileEvaluator($candidates))->sameName($tokens), $country, $proposal->day, $proposal->month);
+		}
+		if ($own === null) {
+			return ['stored' => $row->candidate, 'dateDiffers' => $row->status === HolidayDiffStatus::DATE_MISMATCH];
+		}
+		$dateDiffers = $own->kind === 'fixed' && ($own->day !== $proposal->day || $own->month !== $proposal->month);
+		return ['stored' => $own, 'dateDiffers' => $dateDiffers];
 	}
 
 	/**
-	 * @param list<string> $keys
-	 * @return array<string, HolidayCandidate> the stored holidays behind these keys, for showing their date and country
+	 * The tile's merged description: the first submission bringing one makes version 1; later ones
+	 * keep theirs on the submission for the agent to merge.
 	 */
-	public function storedHolidays(array $keys): array
+	private function firstDescription(
+		AgentAccount             $agent,
+		HolidayImportCandidate   $tile,
+		HolidayImportSubmission  $submission,
+		?ProposalDescription     $description,
+		DateTimeImmutable        $now
+	): ?HolidayImportDescription
 	{
-		$index = self::index($this->diffService->candidates());
-		return array_intersect_key($index, array_flip($keys));
-	}
-
-	private static function index(array $candidates): array
-	{
-		$index = [];
-		foreach ($candidates as $candidate) {
-			$index[self::key($candidate->kind, $candidate->metadataId)] = $candidate;
+		$current = $this->currentDescription($tile->id);
+		if ($description === null || $current !== null) {
+			return $current;
 		}
-		return $index;
+		$current = new HolidayImportDescription($tile->id, 1, $agent, $submission->id, $description, $now);
+		$this->entityManager->persist($current);
+		$this->entityManager->flush();
+		return $current;
 	}
 
-	private static function key(string $kind, int $metadataId): string
+	/**
+	 * Among the stored holidays of a name, the one of this country - on this date if there are several.
+	 *
+	 * @param list<HolidayCandidate> $sameName
+	 */
+	private static function ownCountry(array $sameName, string $country, int $day, int $month): ?HolidayCandidate
 	{
-		return $kind . ':' . $metadataId;
+		$own = null;
+		foreach ($sameName as $candidate) {
+			if ($candidate->countryCode !== $country) {
+				continue;
+			}
+			if ($candidate->day === $day && $candidate->month === $month) {
+				return $candidate;
+			}
+			$own ??= $candidate;
+		}
+		return $own;
 	}
 }

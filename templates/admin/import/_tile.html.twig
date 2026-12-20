@@ -3,6 +3,13 @@
    definition of how a proposal reads. Agent text goes through Twig's escaping like any other. #}
 {% set months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'] %}
 {% set status = tile.status.value %}
+{% macro stored(holiday, months) %}
+	<a class='translation-link' href='{{ path('admin_holiday_detail', {kind: holiday.kind, id: holiday.id}) }}'
+	   target='_blank' rel='noopener'>{{ holiday.name }}</a>
+	{%- if holiday.kind == 'floating' %} &middot; floating{% elseif holiday.day %} &middot; {{ holiday.day }} {{ months[holiday.month - 1] }}{% endif %}
+	{%- if holiday.country %} &middot; <span title='{{ holiday.country.name }}'>{{ holiday.country.code }}</span>{% endif %}
+{% endmacro %}
+{% import _self as view %}
 {% set conflictKeys = tile.conflictingDates|map(d => d.day ~ '.' ~ d.month) %}
 <article class='import-tile inbox-detail import-tile-{{ status }}' data-import-tile='{{ tile.id }}' hidden
          data-name='{{ tile.name|e('html_attr') }}'
@@ -19,11 +26,12 @@
 	<header class='inbox-detail-head'>
 		<h2 class='import-tile-name'>{{ tile.name }}</h2>
 		<span class='import-status import-status-{{ status }}'>{{ tile.status.label }}</span>
-		<span class='inbox-detail-flags'>
-			{% for country in tile.countries %}
-				<span class='inbox-flag' title='{{ country.name }}{{ country.count > 1 ? ', ' ~ country.count ~ ' times' : '' }}'>{{ country.code|flag }}</span>
-			{% endfor %}
-		</span>
+		{% for contributor in tile.contributors %}
+			<span class='import-contributor import-contributor-{{ contributor.kind }}'
+			      title='{{ contributor.kind == 'agent' ? 'Proposed by the agent' : 'Pasted by' }} {{ contributor.name }}{{ contributor.count > 1 ? ', ' ~ contributor.count ~ ' times' : '' }}'>
+				<i class='bi {{ contributor.kind == 'agent' ? 'bi-robot' : 'bi-person' }}'></i>{{ contributor.name }}
+			</span>
+		{% endfor %}
 	</header>
 
 	<div class='inbox-chips'>
@@ -35,16 +43,19 @@
 				{% if date.count > 1 %}<span class='import-date-count'>&times;{{ date.count }}</span>{% endif %}
 			</span>
 		{% endfor %}
+		{% for country in tile.countries %}
+			<span class='inbox-chip inbox-chip-country'
+			      title='Given by {{ country.count }} {{ country.count == 1 ? 'proposal' : 'proposals' }}'>
+				<i class='bi bi-geo-alt'></i>{{ country.code }} &middot; {{ country.name }}
+			</span>
+		{% endfor %}
+		{% if tile.tags is not empty %}
+			<span class='inbox-chips-separator' aria-hidden='true'></span>
+		{% endif %}
 		{% for tag in tile.tags %}
 			<span class='inbox-chip inbox-chip-tag{{ tag.missing ? ' inbox-chip-missing' : '' }}'
 			      title='{{ tag.missing ? 'This tag no longer exists' : 'Given by ' ~ tag.count ~ (tag.count == 1 ? ' proposal' : ' proposals') }}'>
 				<i class='bi bi-tag'></i>{{ tag.name }}
-			</span>
-		{% endfor %}
-		{% for contributor in tile.contributors %}
-			<span class='import-contributor import-contributor-{{ contributor.kind }}'
-			      title='{{ contributor.kind == 'agent' ? 'Proposed by the agent' : 'Pasted by' }} {{ contributor.name }}{{ contributor.count > 1 ? ', ' ~ contributor.count ~ ' times' : '' }}'>
-				<i class='bi {{ contributor.kind == 'agent' ? 'bi-robot' : 'bi-person' }}'></i>{{ contributor.name }}
 			</span>
 		{% endfor %}
 	</div>
@@ -74,12 +85,7 @@
 					</summary>
 					<ul class='import-muted mb-0'>
 						{% for holiday in tile.distinctFrom %}
-							<li>
-								<a class='translation-link' href='{{ path('admin_holiday_detail', {kind: holiday.kind, id: holiday.id}) }}'
-								   target='_blank' rel='noopener'>{{ holiday.name }}</a>
-								{% if holiday.day %}&middot; {{ holiday.day }} {{ months[holiday.month - 1] }}{% endif %}
-								{% if holiday.country %}&middot; <span title='{{ holiday.countryName ?? holiday.country }}'>{{ holiday.country|flag }} {{ holiday.country }}</span>{% endif %}
-							</li>
+							<li>{{ view.stored(holiday, months) }}</li>
 						{% endfor %}
 					</ul>
 				</details>
@@ -91,10 +97,7 @@
 		<section class='inbox-section'>
 			<h3 class='inbox-section-title'><i class='bi bi-calendar-x'></i>Date conflict</h3>
 			<p class='mb-0'>
-				Stored as
-				<a class='translation-link' href='{{ path('admin_holiday_detail', {kind: tile.match.kind, id: tile.match.metadataId}) }}'
-				   target='_blank' rel='noopener'>{{ tile.match.name }}</a>
-				on <strong>{{ tile.match.day }} {{ months[tile.match.month - 1] }}</strong>.
+				Stored as {{ view.stored(tile.match, months) }}.
 			</p>
 		</section>
 	{% elseif status == 'ambiguous' %}
@@ -102,21 +105,31 @@
 			<h3 class='inbox-section-title'><i class='bi bi-question-circle'></i>Close to a stored holiday - the same one?</h3>
 			<ul class='import-alternatives'>
 				{% for alternative in tile.alternatives %}
-					{% set stored = alternative.candidate %}
 					<li>
 						<div class='import-alternative-main'>
-							<a class='translation-link' href='{{ path('admin_holiday_detail', {kind: stored.kind, id: stored.metadataId}) }}'
-							   target='_blank' rel='noopener'>{{ stored.name }}</a>
-							<span class='import-muted'>
-								{% if stored.kind == 'fixed' %}{{ stored.day }} {{ months[stored.month - 1] }}{% else %}floating{% endif %}
-								&middot; {{ (alternative.score * 100)|round }}%
-							</span>
+							{{ view.stored(alternative, months) }}
+							<span class='import-muted'>&middot; {{ (alternative.score * 100)|round }}%</span>
+							{% if alternative.sameDate %}<span class='inbox-chip' title='Stored on the date this proposal gives'>same date</span>{% endif %}
 						</div>
 						<button type='button' class='btn btn-sm btn-outline-light' data-import-action='link'
-						        data-kind='{{ stored.kind }}' data-metadata-id='{{ stored.metadataId }}'>
+						        data-kind='{{ alternative.kind }}' data-metadata-id='{{ alternative.id }}'>
 							This is it
 						</button>
 					</li>
+				{% endfor %}
+			</ul>
+		</section>
+	{% endif %}
+
+	{% if tile.elsewhere is not empty %}
+		<section class='inbox-section'>
+			<h3 class='inbox-section-title'>
+				<i class='bi bi-globe2'></i>Same name in other countries
+				<span class='import-muted inbox-section-hint'>different holidays - this one is kept separate</span>
+			</h3>
+			<ul class='import-muted mb-0 inbox-elsewhere'>
+				{% for holiday in tile.elsewhere %}
+					<li>{{ view.stored(holiday, months) }}</li>
 				{% endfor %}
 			</ul>
 		</section>
@@ -231,7 +244,7 @@
 		{% if status == 'date_mismatch' %}
 			{% if tile.match %}
 				<a class='btn btn-sm btn-outline-light'
-				   href='{{ path('admin_holiday_detail', {kind: tile.match.kind, id: tile.match.metadataId}) }}'
+				   href='{{ path('admin_holiday_detail', {kind: tile.match.kind, id: tile.match.id}) }}'
 				   target='_blank' rel='noopener'>Open holiday</a>
 			{% endif %}
 			<button type='button' class='btn btn-sm btn-outline-secondary' data-import-action='ignore'

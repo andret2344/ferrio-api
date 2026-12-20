@@ -18,6 +18,8 @@ readonly class ImportTile
 	 * @param list<array{day: int, month: int, count: int}> $conflictingDates source dates the stored one contradicts
 	 * @param list<HolidayImportSubmission> $submissions who handed the import this holiday, oldest first
 	 * @param list<HolidayImportDescription> $descriptions versions of its merged description, oldest first
+	 * @param list<HolidayCandidate> $elsewhere stored holidays of the same name in other countries than the
+	 *                                          tile's - different holidays, shown so the admin knows
 	 */
 	public function __construct(
 		public HolidayImportCandidate $candidate,
@@ -26,7 +28,8 @@ readonly class ImportTile
 		public array                  $alternatives = [],
 		public array                  $conflictingDates = [],
 		public array                  $submissions = [],
-		public array                  $descriptions = []
+		public array                  $descriptions = [],
+		public array                  $elsewhere = []
 	)
 	{
 	}
@@ -37,7 +40,7 @@ readonly class ImportTile
 	 */
 	public function withSubmissions(array $submissions, array $descriptions): self
 	{
-		return new self($this->candidate, $this->status, $this->match, $this->alternatives, $this->conflictingDates, $submissions, $descriptions);
+		return new self($this->candidate, $this->status, $this->match, $this->alternatives, $this->conflictingDates, $submissions, $descriptions, $this->elsewhere);
 	}
 
 	public function currentDescription(): ?HolidayImportDescription

@@ -41,13 +41,8 @@ php bin/console app:user:create
 # Change an existing admin's password (identifier = e-mail or username)
 php bin/console app:user:password [user]
 
-# Compare a pasted holiday list against the stored Polish holidays (read-only report)
-php bin/console app:holiday:diff [file] [--all] [--json]
-
-# AI agent accounts for /agent/proposals and /agent/corrections (token printed once; also in the panel under People → Agents)
-php bin/console app:agent:create <name> [--submissions=N] [--pending=N] [--corrections=N] [--corrections-pending=N]
-php bin/console app:agent:rotate|disable|enable <name>
-php bin/console app:agent:limits <name> [--submissions=N|default] [--pending=N|default] [--corrections=N|default] [--corrections-pending=N|default]
+# AI agent accounts (options in rules/agent-proposals.md; also in the panel under People → Agents)
+php bin/console app:agent:create|rotate|disable|enable|limits <name>
 
 # Clear cache
 php bin/console cache:clear
@@ -93,7 +88,7 @@ Breaking one of these is a bug, whatever the tests say:
 - `Algorithm` enum + `AlgorithmResolver` - floating-holiday dates in v3; each case has a resolver and a `label()`.
 - `ApiHitCounter::isCountable` - what counts as API traffic.
 - `Country::normalizeCode` - ISO country code normalization.
-- `HolidayImportService` - import tiles and their computed status; `AgentQuota` - agent limits;
+- `HolidayImportService` - import tiles; `TileEvaluator` - a tile's status (name, country, date); `AgentQuota` - agent limits;
   `AgentAccountManager` - every change to an agent account, with its history.
 - `CorrectionService` - every agent correction and its accept/reject; `HolidayRemover` - deleting a holiday.
 - `FirebaseUserLookup` - Firebase UID to name/e-mail/avatar; `BanService::getBanInfo` - who may report and vote.
@@ -102,6 +97,8 @@ Breaking one of these is a bug, whatever the tests say:
 ## Key Conventions
 
 - PHP 8.5 property hooks and `private(set)` visibility are used in entities.
+- Prefer the PHP 8.5 pipe operator to nested calls (`array_filter(...) |> array_values(...)`), and keep a function's
+  cognitive complexity at 15 or less (the IDE's Sonar check) - split it into named steps rather than suppress it.
 - Doctrine mapping uses PHP 8 attributes (not XML/YAML).
 - Avoid ternary expressions (`?:`) in PHP — prefer `if`/`else` blocks for clarity. Simple one-liners (a single condition
   assigning or returning, fits cleanly on one line) are the allowed exception, as
