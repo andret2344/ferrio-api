@@ -134,6 +134,7 @@ Rules in `.claude/rules/` load when their files are touched:
 - `user-reports.md` - suggestions and error reports, `device_country`.
 - `admin-auth.md` - admin login, accounts, password commands.
 - `admin-ui.md` - admin pages, tags, languages, reports moderation.
+- `admin-search.md` - holiday search page and the Ctrl+K palette.
 - `users-bans.md` - end users, bans, the ban modal.
 - `holiday-detail.md` - holiday list and detail pages, AI generation, Source URL.
 - `holiday-import.md` - `app:holiday:diff` and the import page.

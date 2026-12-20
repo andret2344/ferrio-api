@@ -14,7 +14,14 @@
 			</div>
 		{% endif %}
 		{% if app.user %}
-			<div class='topbar-account dropdown {{ toolbar is defined and toolbar ? 'ms-3' : 'ms-auto' }}'>
+			{# The holiday search box: a button that opens the palette (assets/search.ts), also on Ctrl+K. #}
+			<button type='button' class='topbar-search {{ toolbar is defined and toolbar ? 'ms-3' : 'ms-auto' }}'
+			        data-search-open title='Search holidays (Ctrl+K)'>
+				<i class='bi bi-search'></i>
+				<span class='topbar-search-label'>Search holidays</span>
+				<kbd>Ctrl K</kbd>
+			</button>
+			<div class='topbar-account dropdown ms-3'>
 				<button class='topbar-account-btn' type='button' data-bs-toggle='dropdown'
 						data-bs-auto-close='outside' aria-expanded='false' aria-label='Account'>
 					<img class='topbar-account-avatar' src='{{ app.user.avatarUrl }}' alt=''>
@@ -33,3 +40,19 @@
 		{% endif %}
 	</div>
 </header>
+{% if app.user %}
+	{# Outside the header on purpose: its backdrop-filter and z-index would trap a fixed overlay inside it. #}
+	<div class='search-palette' data-search-palette hidden
+	     data-search-url='{{ path('admin_api_search') }}'
+	     data-search-page-url='{{ path('admin_search') }}'>
+		<div class='search-palette-dialog' role='dialog' aria-modal='true' aria-label='Search holidays'>
+			<input type='search' class='search-palette-input' data-search-input
+			       placeholder='Name or description in any language, or an id' autocomplete='off'>
+			<div class='search-palette-results' data-search-results role='listbox'></div>
+			<div class='search-palette-foot'>
+				<span><kbd>↑</kbd> <kbd>↓</kbd> move · <kbd>Enter</kbd> open · <kbd>Shift+Enter</kbd> all results</span>
+				<span><kbd>Esc</kbd></span>
+			</div>
+		</div>
+	</div>
+{% endif %}

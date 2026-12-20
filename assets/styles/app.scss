@@ -112,15 +112,17 @@ body {
     .sidebar-nav {
       display: flex;
       flex-direction: column;
-      padding: 12px 8px;
-      gap: 2px;
+      padding: 10px 8px;
+      gap: 1px;
     }
 
+    // Compact rows (~30 px): the menu has grown to some twenty entries and should fit a laptop screen
+    // without scrolling. Groups are told apart by the space above each header, not by tall rows.
     .sidebar-item, .sidebar-subitem, .sidebar-group-title {
       display: flex;
       align-items: center;
       gap: 10px;
-      padding: 9px 12px;
+      padding: 6px 12px;
       border-radius: 8px;
       font-size: 13px;
       color: #9090b0;
@@ -169,8 +171,7 @@ body {
     }
 
     .sidebar-group {
-      margin: 6px 0 4px;
-      padding-bottom: 4px;
+      margin-top: 10px;
 
       // Renders as a plain nav row so an expandable group header and a leaf item look identical.
       .sidebar-group-title {
@@ -207,8 +208,6 @@ body {
     }
 
     .sidebar-group-collapsed {
-      padding-bottom: 0;
-
       .sidebar-chevron {
         transform: rotate(-90deg);
       }
@@ -223,7 +222,7 @@ body {
       font-weight: 600;
       color: #6868a0;
       background-color: #12122a;
-      padding: 2px 8px;
+      padding: 1px 8px;
       border-radius: 10px;
       min-width: 24px;
       text-align: center;
@@ -2947,7 +2946,7 @@ html.sidebar-collapsed .section-manage-main {
 
     .sidebar-item, .sidebar-subitem, .sidebar-group-title {
       justify-content: center;
-      padding: 10px 0;
+      padding: 8px 0;
       gap: 0;
     }
 
@@ -3619,5 +3618,228 @@ html.sidebar-collapsed .section-manage-main {
     color: #e6e6f6;
     font-size: 14px;
     font-weight: 600;
+  }
+}
+
+// Holiday search: the topbar button, the Ctrl+K palette (assets/search.ts) and the Search page.
+.topbar-search {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 260px;
+  padding: 6px 10px;
+  background-color: #10102a;
+  border: 1px solid #22224a;
+  border-radius: 8px;
+  color: #7a7a9a;
+  font-size: 13px;
+  font-family: inherit;
+  transition: border-color 0.15s, color 0.15s;
+
+  &:hover {
+    border-color: #5050aa;
+    color: #c0c0e0;
+  }
+
+  .topbar-search-label {
+    flex: 1;
+    text-align: left;
+  }
+
+  kbd {
+    background: none;
+    border: 1px solid #22224a;
+    color: #7a7a9a;
+    font-size: 10.5px;
+    padding: 1px 5px;
+  }
+
+  @media (max-width: 900px) {
+    min-width: 0;
+
+    .topbar-search-label, kbd {
+      display: none;
+    }
+  }
+}
+
+.search-palette {
+  position: fixed;
+  inset: 0;
+  z-index: 1500;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 12vh;
+  background-color: rgba(0, 0, 0, 0.6);
+
+  &[hidden] {
+    display: none;
+  }
+
+  .search-palette-dialog {
+    width: 640px;
+    max-width: 94vw;
+    background-color: #0d0d22;
+    border: 1px solid #22224a;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+  }
+
+  .search-palette-input {
+    width: 100%;
+    background: transparent;
+    border: 0;
+    border-bottom: 1px solid #22224a;
+    color: #e6e6f6;
+    padding: 14px 16px;
+    font-size: 15px;
+    outline: none;
+  }
+
+  .search-palette-results {
+    max-height: 60vh;
+    overflow-y: auto;
+  }
+
+  .search-palette-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 16px;
+    border-bottom: 1px solid #1a1a2e;
+    color: #c0c0e0;
+    font-size: 13px;
+
+    &:hover, &.search-palette-selected {
+      background-color: #16163a;
+    }
+  }
+
+  .search-palette-main {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .search-palette-title {
+    color: #e6e6f6;
+  }
+
+  .search-palette-when, .search-palette-id, .search-palette-all {
+    color: #7a7a9a;
+  }
+
+  .search-palette-note {
+    padding: 12px 16px;
+    color: #7a7a9a;
+    font-size: 13px;
+  }
+
+  .search-palette-foot {
+    display: flex;
+    justify-content: space-between;
+    padding: 8px 16px;
+    color: #7a7a9a;
+    font-size: 11.5px;
+
+    kbd {
+      background-color: #12122a;
+      border: 1px solid #22224a;
+      color: #c0c0e0;
+      font-size: 10.5px;
+      padding: 0 5px;
+    }
+  }
+}
+
+.search-palette, .search-table {
+  mark {
+    background-color: rgba(240, 184, 64, 0.25);
+    color: #ffe39a;
+    padding: 0 1px;
+    border-radius: 2px;
+  }
+
+  .search-snippet {
+    color: #7a7a9a;
+    font-size: 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .search-match {
+    border: 1px solid #22224a;
+    border-radius: 5px;
+    padding: 0 5px;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+  }
+
+  .search-flag {
+    cursor: help;
+  }
+}
+
+// A holiday's kind. Both kinds get the same fixed box width, so a column of them lines up without a
+// monospace font.
+.holiday-kind {
+  display: inline-block;
+  width: 7.2em;
+  padding: 1px 0;
+  border: 1px solid #22224a;
+  border-radius: 5px;
+  font-size: 10px;
+  letter-spacing: 0.6px;
+  text-align: center;
+  text-transform: uppercase;
+
+  &.holiday-kind-short {
+    width: 3.6em;
+  }
+}
+
+.holiday-kind-fixed {
+  color: #9ec5fe;
+  border-color: rgba(13, 110, 253, 0.5);
+}
+
+.holiday-kind-floating {
+  color: #d0a8ff;
+  border-color: rgba(160, 100, 255, 0.5);
+}
+
+.search-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+
+  .form-select {
+    width: auto;
+  }
+
+  .search-filters-query {
+    flex: 1;
+    min-width: 240px;
+  }
+}
+
+.search-table {
+  .search-name {
+    color: #e6e6f6;
+    font-weight: 600;
+
+    &:hover {
+      color: #fff;
+      text-decoration: underline;
+    }
+  }
+
+  .search-mature {
+    margin-left: 6px;
+    color: #ff8a96;
+    font-size: 11px;
   }
 }

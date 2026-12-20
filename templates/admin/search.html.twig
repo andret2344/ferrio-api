@@ -1,0 +1,91 @@
+{% extends 'base.html.twig' %}
+{% block title %}Search - Ferrio Admin{% endblock %}
+{% block body %}
+	<main class='section-manage-main'>
+		{% include 'components/sidebar.html.twig' %}
+		{% include 'components/topbar.html.twig' with {pageTitle: 'Search'} %}
+		<div class='manage-content'>
+			<form method='get' action='{{ path('admin_search') }}' class='search-filters'>
+				<input type='search' name='q' value='{{ query }}' class='form-control manage-input search-filters-query'
+				       placeholder='Name or description in any language, or an id' autofocus>
+				<select name='kind' class='form-select manage-input' aria-label='Kind'>
+					<option value=''>Fixed and floating</option>
+					<option value='fixed' {{ kind == 'fixed' ? 'selected' : '' }}>Fixed</option>
+					<option value='floating' {{ kind == 'floating' ? 'selected' : '' }}>Floating</option>
+				</select>
+				<select name='country' class='form-select manage-input' aria-label='Country'>
+					<option value=''>Any country</option>
+					{% for country in countries %}
+						<option value='{{ country.isoCode }}' {{ countryCode == country.isoCode ? 'selected' : '' }}>
+							{{ country.isoCode|flag }} {{ country.englishName }}
+						</option>
+					{% endfor %}
+				</select>
+				<select name='tag' class='form-select manage-input' aria-label='Tag'>
+					<option value=''>Any tag</option>
+					{% for tag in tags %}
+						<option value='{{ tag.id }}' {{ tagId == tag.id ? 'selected' : '' }}>{{ tag.nameFor('pl') ?? tag.slug }}</option>
+					{% endfor %}
+				</select>
+				<select name='mature' class='form-select manage-input' aria-label='Mature content'>
+					<option value=''>Mature: any</option>
+					<option value='hide' {{ mature == 'hide' ? 'selected' : '' }}>Hide mature</option>
+					<option value='only' {{ mature == 'only' ? 'selected' : '' }}>Only mature</option>
+				</select>
+				<button type='submit' class='btn btn-primary'><i class='bi bi-search me-1'></i>Search</button>
+			</form>
+
+			{% if query == '' %}
+				<p class='text-muted'>
+					Type a fragment of a name or description in any language, or an id. Case and Polish characters do not
+					matter: "lodz" finds "Łódź".
+				</p>
+			{% elseif results is empty %}
+				<p class='text-muted'>
+					Nothing found for "{{ query }}"{% if query|length < minLength %} - type at least {{ minLength }} characters{% endif %}.
+				</p>
+			{% else %}
+				<p class='text-muted search-count'>
+					{{ results|length }} {{ results|length == 1 ? 'holiday' : 'holidays' }}{% if results|length >= limit %} - showing the first {{ limit }}, narrow the search{% endif %}
+				</p>
+				<div class='table-responsive'>
+					<table class='table table-dark table-hover align-middle search-table'>
+						<thead>
+						<tr>
+							<th>Holiday</th>
+							<th>Kind</th>
+							<th>Date</th>
+							<th>Country</th>
+							<th class='text-end'>Id</th>
+						</tr>
+						</thead>
+						<tbody>
+						{% for result in results %}
+							<tr>
+								<td>
+									<a class='search-name no-a' href='{{ path('admin_holiday_detail', {kind: result.kind, id: result.id}) }}'>{{ result.name }}</a>
+									{% if result.mature %}<span class='search-mature' title='Mature content'>18+</span>{% endif %}
+									{% if result.snippet %}
+										<div class='search-snippet'>
+											<span class='search-match'>{{ result.matchLanguage }} · {{ result.matchField }}</span>
+											{{ result.snippet }}
+										</div>
+									{% endif %}
+								</td>
+								<td><span class='holiday-kind holiday-kind-{{ result.kind }}'>{{ result.kind }}</span></td>
+								<td>{{ result.when }}</td>
+								<td>
+									{% if result.countryCode %}
+										<span class='search-flag' title='{{ result.countryName ?? result.countryCode }}'>{{ result.countryCode|flag }}</span>
+									{% endif %}
+								</td>
+								<td class='text-end text-muted'>#{{ result.id }}</td>
+							</tr>
+						{% endfor %}
+						</tbody>
+					</table>
+				</div>
+			{% endif %}
+		</div>
+	</main>
+{% endblock %}

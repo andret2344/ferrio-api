@@ -1,13 +1,22 @@
 {% set nav = admin_nav() %}
 {% set route = app.request.attributes.get('_route') %}
 {% set routeKind = app.request.attributes.get('kind') %}
-{% set holidaysActive = route in ['admin_create', 'admin_create_month', 'admin_floating', 'admin_import', 'admin_import_blacklist'] %}
+{# Four groups, each answering one question: what is stored (Content), what waits for a decision
+   (Inbox), how it is doing (Stats), who has access (People). A group holding the current page always
+   starts open (assets/sidebar.ts), so every page must belong to exactly one *Active list below. #}
+{% set holidayPage = route in ['admin_holiday_detail', 'admin_holiday_new'] %}
+{% set fixedActive = route in ['admin_create', 'admin_create_month'] or (holidayPage and routeKind == 'fixed') %}
+{% set floatingActive = route == 'admin_floating' or (holidayPage and routeKind == 'floating') %}
+{% set contentActive = fixedActive or floatingActive or route == 'admin_search'
+	or route starts with 'admin_tags_' or route starts with 'admin_languages_' or route starts with 'admin_polls_' %}
+{% set reportsActive = route in ['admin_reports', 'admin_reports_index'] %}
+{% set reportType = app.request.attributes.get('type') %}
+{% set inboxActive = reportsActive or route in ['admin_import', 'admin_import_blacklist'] %}
+{% set peopleActive = route == 'admin_users_banned' %}
 {# "Missing translations" is no longer a page of its own — it lives inside Holiday stats, and the
    per-language drill-down (admin_missing) belongs to that entry. #}
 {% set holidayStatsActive = route in ['admin_stats_holidays', 'admin_missing'] %}
 {% set statsActive = holidayStatsActive or route in ['admin_stats', 'admin_stats_users'] %}
-{% set reportsActive = route in ['admin_reports', 'admin_reports_index'] %}
-{% set reportType = app.request.attributes.get('type') %}
 <script>
 	(() => {
 		try {
@@ -35,6 +44,101 @@
 			<i class='bi bi-speedometer2'></i>
 			<span class='sidebar-label'>Dashboard</span>
 		</a>
+
+		<div class='sidebar-group {{ contentActive ? 'sidebar-group-active' : '' }}'>
+			<button type='button' class='sidebar-group-title' data-sidebar-group='content' aria-expanded='true'
+			        title='Content'>
+				<i class='bi bi-collection'></i>
+				<span class='sidebar-label'>Content</span>
+				<i class='bi bi-chevron-down sidebar-chevron'></i>
+			</button>
+			<a href='{{ path('admin_create') }}'
+			   class='sidebar-subitem no-a {{ fixedActive ? 'sidebar-item-active' : '' }}'
+			   title='Fixed ({{ nav.fixedCount }})'>
+				<i class='bi bi-calendar-event sidebar-subitem-icon'></i>
+				<span class='sidebar-label'>Fixed</span>
+				<span class='sidebar-badge'>{{ nav.fixedCount | number_format(0, '.', ' ') }}</span>
+			</a>
+			<a href='{{ path('admin_floating') }}'
+			   class='sidebar-subitem no-a {{ floatingActive ? 'sidebar-item-active' : '' }}'
+			   title='Floating ({{ nav.floatingCount }})'>
+				<i class='bi bi-calendar2-range sidebar-subitem-icon'></i>
+				<span class='sidebar-label'>Floating</span>
+				<span class='sidebar-badge'>{{ nav.floatingCount | number_format(0, '.', ' ') }}</span>
+			</a>
+			<a href='{{ path('admin_tags_index') }}'
+			   class='sidebar-subitem no-a {{ route starts with 'admin_tags_' ? 'sidebar-item-active' : '' }}'
+			   title='Tags ({{ nav.tagCount }})'>
+				<i class='bi bi-tag sidebar-subitem-icon'></i>
+				<span class='sidebar-label'>Tags</span>
+				<span class='sidebar-badge'>{{ nav.tagCount }}</span>
+			</a>
+			<a href='{{ path('admin_languages_index') }}'
+			   class='sidebar-subitem no-a {{ route starts with 'admin_languages_' ? 'sidebar-item-active' : '' }}'
+			   title='Languages ({{ nav.languageCount }})'>
+				<i class='bi bi-translate sidebar-subitem-icon'></i>
+				<span class='sidebar-label'>Languages</span>
+				<span class='sidebar-badge'>{{ nav.languageCount }}</span>
+			</a>
+			<a href='{{ path('admin_polls_index') }}'
+			   class='sidebar-subitem no-a {{ route starts with 'admin_polls_' ? 'sidebar-item-active' : '' }}'
+			   title='Polls'>
+				<i class='bi bi-bar-chart-steps sidebar-subitem-icon'></i>
+				<span class='sidebar-label'>Polls</span>
+			</a>
+			<a href='{{ path('admin_search') }}'
+			   class='sidebar-subitem no-a {{ route == 'admin_search' ? 'sidebar-item-active' : '' }}'
+			   title='Search holidays (Ctrl+K)'>
+				<i class='bi bi-search sidebar-subitem-icon'></i>
+				<span class='sidebar-label'>Search</span>
+			</a>
+		</div>
+
+		<div class='sidebar-group {{ inboxActive ? 'sidebar-group-active' : '' }}'>
+			<button type='button' class='sidebar-group-title' data-sidebar-group='inbox' aria-expanded='true'
+			        title='Inbox'>
+				<i class='bi bi-inbox'></i>
+				<span class='sidebar-label'>Inbox</span>
+				{% if nav.reportsPending > 0 %}
+					<i class='bi bi-exclamation-triangle sidebar-warning' title='Pending reports'></i>
+				{% endif %}
+				<i class='bi bi-chevron-down sidebar-chevron'></i>
+			</button>
+			{# No badge: counting the open tiles means matching each against every stored name, too
+			   heavy for a sidebar rendered on every admin page. #}
+			<a href='{{ path('admin_import') }}'
+			   class='sidebar-subitem no-a {{ route == 'admin_import' ? 'sidebar-item-active' : '' }}'
+			   title='New holidays - from agents and pasted lists'>
+				<i class='bi bi-calendar-plus sidebar-subitem-icon'></i>
+				<span class='sidebar-label'>New holidays</span>
+			</a>
+			{% for entry in [
+				{type: 'fixed-suggestions', kind: 'fixed_suggestion', label: 'Fixed suggestions', icon: 'bi-lightbulb'},
+				{type: 'floating-suggestions', kind: 'floating_suggestion', label: 'Floating suggestions', icon: 'bi-lightbulb-fill'},
+				{type: 'fixed-errors', kind: 'fixed_error', label: 'Fixed errors', icon: 'bi-exclamation-triangle'},
+				{type: 'floating-errors', kind: 'floating_error', label: 'Floating errors', icon: 'bi-exclamation-triangle-fill'},
+			] %}
+				{% set pending = nav.reportsByKind[entry.kind] ?? 0 %}
+				<a href='{{ path('admin_reports', {type: entry.type}) }}'
+				   class='sidebar-subitem no-a {{ reportsActive and reportType == entry.type ? 'sidebar-item-active' : '' }}'
+				   title='{{ entry.label }} from app users{{ pending > 0 ? ' (' ~ pending ~ ' pending)' : '' }}'>
+					<i class='bi {{ entry.icon }} sidebar-subitem-icon'></i>
+					<span class='sidebar-label'>{{ entry.label }}</span>
+					{% if pending > 0 %}
+						<span class='sidebar-badge sidebar-badge-warning'>{{ pending }}</span>
+					{% else %}
+						<span class='sidebar-badge'>0</span>
+					{% endif %}
+				</a>
+			{% endfor %}
+			<a href='{{ path('admin_import_blacklist') }}'
+			   class='sidebar-subitem no-a {{ route == 'admin_import_blacklist' ? 'sidebar-item-active' : '' }}'
+			   title='Rejected holidays'>
+				<i class='bi bi-slash-square sidebar-subitem-icon'></i>
+				<span class='sidebar-label'>Blacklist</span>
+			</a>
+		</div>
+
 		<div class='sidebar-group {{ statsActive ? 'sidebar-group-active' : '' }}'>
 			<button type='button' class='sidebar-group-title' data-sidebar-group='stats' aria-expanded='true'
 			        title='Stats'>
@@ -53,7 +157,7 @@
 			</a>
 			<a href='{{ path('admin_stats_holidays') }}'
 			   class='sidebar-subitem no-a {{ holidayStatsActive ? 'sidebar-item-active' : '' }}'
-			   title='Holiday stats — coverage and missing translations ({{ nav.fixedMissing + nav.floatingMissing }} missing)'>
+			   title='Holiday stats - coverage and missing translations ({{ nav.fixedMissing + nav.floatingMissing }} missing)'>
 				<i class='bi bi-calendar-event sidebar-subitem-icon'></i>
 				<span class='sidebar-label'>Holidays</span>
 				{% set missingTotal = nav.fixedMissing + nav.floatingMissing %}
@@ -70,98 +174,25 @@
 				<span class='sidebar-label'>Users</span>
 			</a>
 		</div>
-		<hr class='sidebar-divider'>
-		<a href='{{ path('admin_languages_index') }}'
-		   class='sidebar-item no-a {{ route starts with 'admin_languages_' ? 'sidebar-item-active' : '' }}'
-		   title='Languages ({{ nav.languageCount }})'>
-			<i class='bi bi-translate'></i>
-			<span class='sidebar-label'>Languages</span>
-			<span class='sidebar-badge'>{{ nav.languageCount }}</span>
-		</a>
-		<a href='{{ path('admin_tags_index') }}'
-		   class='sidebar-item no-a {{ route starts with 'admin_tags_' ? 'sidebar-item-active' : '' }}'
-		   title='Tags ({{ nav.tagCount }})'>
-			<i class='bi bi-tag'></i>
-			<span class='sidebar-label'>Tags</span>
-			<span class='sidebar-badge'>{{ nav.tagCount }}</span>
-		</a>
-		<div class='sidebar-group {{ holidaysActive ? 'sidebar-group-active' : '' }}'>
-			<button type='button' class='sidebar-group-title' data-sidebar-group='holidays' aria-expanded='true'
-			        title='Holidays'>
-				<i class='bi bi-calendar-event'></i>
-				<span class='sidebar-label'>Holidays</span>
+
+		<div class='sidebar-group {{ peopleActive ? 'sidebar-group-active' : '' }}'>
+			<button type='button' class='sidebar-group-title' data-sidebar-group='people' aria-expanded='true'
+			        title='People'>
+				<i class='bi bi-people'></i>
+				<span class='sidebar-label'>People</span>
 				<i class='bi bi-chevron-down sidebar-chevron'></i>
 			</button>
-			<a href='{{ path('admin_create') }}'
-			   class='sidebar-subitem no-a {{ route in ['admin_create', 'admin_create_month'] ? 'sidebar-item-active' : '' }}'
-			   title='Fixed ({{ nav.fixedCount }})'>
-				<i class='bi bi-calendar-event sidebar-subitem-icon'></i>
-				<span class='sidebar-label'>Fixed</span>
-				<span class='sidebar-badge'>{{ nav.fixedCount | number_format(0, '.', ' ') }}</span>
-			</a>
-			<a href='{{ path('admin_floating') }}'
-			   class='sidebar-subitem no-a {{ route == 'admin_floating' ? 'sidebar-item-active' : '' }}'
-			   title='Floating ({{ nav.floatingCount }})'>
-				<i class='bi bi-calendar2-range sidebar-subitem-icon'></i>
-				<span class='sidebar-label'>Floating</span>
-				<span class='sidebar-badge'>{{ nav.floatingCount | number_format(0, '.', ' ') }}</span>
-			</a>
-			{# No badge: counting the open tiles means matching each against every stored name, too
-			   heavy for a sidebar rendered on every admin page. #}
-			<a href='{{ path('admin_import') }}'
-			   class='sidebar-subitem no-a {{ route == 'admin_import' ? 'sidebar-item-active' : '' }}'
-			   title='Import a holiday list'>
-				<i class='bi bi-clipboard-plus sidebar-subitem-icon'></i>
-				<span class='sidebar-label'>Import</span>
-			</a>
-			<a href='{{ path('admin_import_blacklist') }}'
-			   class='sidebar-subitem no-a {{ route == 'admin_import_blacklist' ? 'sidebar-item-active' : '' }}'
-			   title='Rejected holidays'>
-				<i class='bi bi-slash-square sidebar-subitem-icon'></i>
-				<span class='sidebar-label'>Blacklist</span>
-			</a>
-		</div>
-		<hr class='sidebar-divider'>
-		<div class='sidebar-group {{ reportsActive ? 'sidebar-group-active' : '' }}'>
-			<button type='button' class='sidebar-group-title' data-sidebar-group='reports' aria-expanded='true'
-			        title='Reports'>
-				<i class='bi bi-flag'></i>
-				<span class='sidebar-label'>Reports</span>
-				{% if nav.reportsPending > 0 %}
-					<i class='bi bi-exclamation-triangle sidebar-warning' title='Pending reports'></i>
+			<a href='{{ path('admin_users_banned') }}'
+			   class='sidebar-subitem no-a {{ route == 'admin_users_banned' ? 'sidebar-item-active' : '' }}'
+			   title='Banned users ({{ nav.bannedCount }})'>
+				<i class='bi bi-slash-circle sidebar-subitem-icon'></i>
+				<span class='sidebar-label'>Banned users</span>
+				{% if nav.bannedCount > 0 %}
+					<span class='sidebar-badge sidebar-badge-danger'>{{ nav.bannedCount }}</span>
+				{% else %}
+					<span class='sidebar-badge'>0</span>
 				{% endif %}
-				<i class='bi bi-chevron-down sidebar-chevron'></i>
-			</button>
-			{% for entry in [
-				{type: 'fixed-suggestions', kind: 'fixed_suggestion', label: 'Fixed suggestions', icon: 'bi-lightbulb'},
-				{type: 'floating-suggestions', kind: 'floating_suggestion', label: 'Floating suggestions', icon: 'bi-lightbulb-fill'},
-				{type: 'fixed-errors', kind: 'fixed_error', label: 'Fixed errors', icon: 'bi-exclamation-triangle'},
-				{type: 'floating-errors', kind: 'floating_error', label: 'Floating errors', icon: 'bi-exclamation-triangle-fill'},
-			] %}
-				{% set pending = nav.reportsByKind[entry.kind] ?? 0 %}
-				<a href='{{ path('admin_reports', {type: entry.type}) }}'
-				   class='sidebar-subitem no-a {{ reportsActive and reportType == entry.type ? 'sidebar-item-active' : '' }}'
-				   title='{{ entry.label }}{{ pending > 0 ? ' (' ~ pending ~ ' pending)' : '' }}'>
-					<i class='bi {{ entry.icon }} sidebar-subitem-icon'></i>
-					<span class='sidebar-label'>{{ entry.label }}</span>
-					{% if pending > 0 %}
-						<span class='sidebar-badge sidebar-badge-warning'>{{ pending }}</span>
-					{% else %}
-						<span class='sidebar-badge'>0</span>
-					{% endif %}
-				</a>
-			{% endfor %}
+			</a>
 		</div>
-		<a href='{{ path('admin_users_banned') }}'
-		   class='sidebar-item no-a {{ route == 'admin_users_banned' ? 'sidebar-item-active' : '' }}'
-		   title='Banned users ({{ nav.bannedCount }})'>
-			<i class='bi bi-slash-circle'></i>
-			<span class='sidebar-label'>Banned</span>
-			{% if nav.bannedCount > 0 %}
-				<span class='sidebar-badge sidebar-badge-danger'>{{ nav.bannedCount }}</span>
-			{% else %}
-				<span class='sidebar-badge'>0</span>
-			{% endif %}
-		</a>
 	</nav>
 </aside>

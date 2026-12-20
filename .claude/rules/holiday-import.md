@@ -66,7 +66,7 @@ carry typos, duplicates and invented holidays, so the decision to store a row is
 
 The panel counterpart of `app:holiday:diff`, and the one meant for real use: holidays are edited on production only,
 so the comparison has to run against the production database, which the CLI on a dev machine does not have.
-`AdminImportController` serves `/admin/import` (route `admin_import`, sidebar Holidays → Import) and
+`AdminImportController` serves `/admin/import` (route `admin_import`, sidebar Inbox → New holidays) and
 `/admin/import/blacklist` (`admin_import_blacklist`). The admin pastes text (no URL fetching, on purpose: a
 server-side fetch drags in page chrome, fails behind Cloudflare and would need SSRF guards) and gets **tiles**
 that persist in `holiday_import_candidate` (`HolidayImportCandidate`) until settled.

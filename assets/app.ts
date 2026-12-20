@@ -10,6 +10,7 @@ import './languages';
 import './users';
 import './charts';
 import './holidayImport';
+import './search';
 
 (window as any).axios = axios;
 (window as any).bootstrap = bootstrap;

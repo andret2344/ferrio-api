@@ -22,7 +22,14 @@ type either the language's display name or the literal word `DELETE` in a confir
 related rows (fixed/floating holiday translations, error reports, category translations) in a single transaction.
 The Polish source language (`pl`) cannot be deleted from the UI.
 
-Reports moderation is split into four separate drawer entries under a "Reports" sidebar group — one page per report
+The sidebar (`templates/components/sidebar.html.twig`) has four collapsible groups, each answering one question:
+**Content** (Fixed, Floating, Tags, Languages, Polls, Search - what is stored), **Inbox** (New holidays = the import
+page, the four user report pages, Blacklist - what waits for a decision), **Stats** (API, Holidays, Users - how it
+is doing), **People** (Banned users - who has access). A group holding the current page always starts open (`assets/sidebar.ts`), so every
+admin route must be in exactly one of the template's `*Active` lists - a new page that is in none opens with its group
+collapsed. Holiday detail and new pages count as Fixed or Floating by their `kind`.
+
+Reports moderation is split into four separate entries in the Inbox group — one page per report
 type at `/admin/reports/{type}` where `type` ∈ `fixed-suggestions | floating-suggestions | fixed-errors |
 floating-errors` (route `admin_reports`). `/admin/reports` (route `admin_reports_index`) 302-redirects to the first
 type. Each page renders a single `admin/components/reports_table.html.twig` (no tabs) plus the matching moderation
