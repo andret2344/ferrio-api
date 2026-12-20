@@ -1,15 +1,11 @@
 {% extends 'base.html.twig' %}
-{% block title %}Import - Ferrio Admin{% endblock %}
+{% block title %}New holidays - Ferrio Admin{% endblock %}
 {% block body %}
+	{% set months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'] %}
 	<main class='section-manage-main import-page' data-import-page
 	      data-csrf-token='{{ csrf_token('holiday_import') }}'>
 		{% include 'components/sidebar.html.twig' %}
-		{% set importToolbar %}
-			<a class='btn btn-outline-light btn-sm' href='{{ path('admin_import_blacklist') }}'>
-				<i class='bi bi-slash-circle me-1'></i>Blacklist
-			</a>
-		{% endset %}
-		{% include 'components/topbar.html.twig' with {pageTitle: 'Import holidays', toolbar: importToolbar} %}
+		{% include 'components/topbar.html.twig' with {pageTitle: 'New holidays'} %}
 		<div class='manage-content'>
 
 			{% for message in app.flashes('error') %}
@@ -19,27 +15,11 @@
 				</div>
 			{% endfor %}
 
-			<form method='post' action='{{ path('admin_import_paste') }}' class='import-paste'>
-				<input type='hidden' name='_token' value='{{ csrf_token('holiday_import') }}'>
-				<label class='form-label' for='import-text'>
-					Paste a holiday list from a blog or forum - only the list, not the whole page.
-					Lines are compared with the stored Polish names; nothing is saved as a holiday.
-				</label>
-				<textarea id='import-text' name='text' class='form-control manage-input' rows='{{ tiles is empty ? 10 : 4 }}'
-				          placeholder='1 stycznia - Światowy Dzień Pokoju&#10;14 marca - Dzień Liczby Pi&#10;…'
-				          required></textarea>
-				<div class='d-flex justify-content-end mt-2'>
-					<button type='submit' class='btn btn-primary'>
-						<i class='bi bi-funnel me-1'></i>Compare
-					</button>
-				</div>
-			</form>
-
 			{% if result %}
 				<div class='import-result'>
 					<div>
-						<strong>{{ result.created }}</strong> new {{ result.created == 1 ? 'tile' : 'tiles' }},
-						<strong>{{ result.merged }}</strong> added to existing ones,
+						Paste: <strong>{{ result.created }}</strong> new,
+						<strong>{{ result.merged }}</strong> added to existing proposals,
 						<strong>{{ result.already_stored }}</strong> already stored.
 						{% if result.unparsed is not empty %}
 							<a href='#import-unparsed' class='translation-link'>{{ result.unparsed|length }} unreadable</a>
@@ -64,27 +44,64 @@
 				</div>
 			{% endif %}
 
+			<div class='inbox-toolbar'>
+				<input type='search' class='form-control manage-input' placeholder='Filter by name' data-inbox-filter='name'
+				       aria-label='Filter by name'>
+				<select class='form-select manage-input' data-inbox-filter='status' aria-label='Status'>
+					<option value=''>All statuses</option>
+					<option value='missing'>Not stored</option>
+					<option value='ambiguous'>Close match</option>
+					<option value='date_mismatch'>Different date</option>
+					<option value='country_conflict'>Country conflict</option>
+				</select>
+				<select class='form-select manage-input' data-inbox-filter='source' aria-label='Source'>
+					<option value=''>Any source</option>
+					<option value='paste'>Pastes</option>
+					{% for agent in agentNames %}
+						<option value='{{ agent }}'>{{ agent }}</option>
+					{% endfor %}
+				</select>
+				<select class='form-select manage-input' data-inbox-filter='country' aria-label='Country'>
+					<option value=''>Any country</option>
+					<option value='none'>No country</option>
+					{% for code, name in countryNames %}
+						<option value='{{ code }}'>{{ code|flag }} {{ name }}</option>
+					{% endfor %}
+				</select>
+				<select class='form-select manage-input' data-inbox-filter='month' aria-label='Month'>
+					<option value=''>Any month</option>
+					{% for month in months %}
+						<option value='{{ loop.index }}'>{{ month }}</option>
+					{% endfor %}
+				</select>
+				<span class='import-muted ms-auto' data-inbox-count>{{ tiles|length }} waiting</span>
+				<button type='button' class='btn btn-sm btn-outline-light' data-bs-toggle='modal' data-bs-target='#importPasteModal'
+				        title='Paste a holiday list from a blog'>
+					<i class='bi bi-clipboard-plus me-1'></i>Paste
+				</button>
+				<a class='btn btn-sm btn-outline-light' href='{{ path('admin_import_blacklist') }}' title='Rejected holidays'>
+					<i class='bi bi-slash-circle'></i>
+				</a>
+			</div>
+
 			{% if tiles is empty %}
 				<div class='text-center text-muted py-5' data-import-empty>
-					Nothing to decide. Paste a list to compare it with the stored holidays.
+					Nothing to decide. Agents' proposals and pasted lists show up here.
 				</div>
-			{% else %}
-				{% set counts = {missing: 0, ambiguous: 0, date_mismatch: 0} %}
-				{% for tile in tiles %}
-					{% set counts = counts|merge({(tile.status.value): counts[tile.status.value] + 1}) %}
-				{% endfor %}
-				<div class='import-summary'>
-					<span><strong data-import-count>{{ tiles|length }}</strong> to decide</span>
-					<span class='import-status import-status-missing'>{{ counts.missing }} not stored</span>
-					<span class='import-status import-status-ambiguous'>{{ counts.ambiguous }} close match</span>
-					<span class='import-status import-status-date_mismatch'>{{ counts.date_mismatch }} different date</span>
+			{% endif %}
+			<div class='inbox{{ tiles is empty ? ' d-none' : '' }}' data-inbox>
+				<div class='inbox-list' data-inbox-list role='listbox' aria-label='Proposals'>
+					{% for tile in tiles %}
+						{% include 'admin/import/_row.html.twig' with {tile: tile} %}
+					{% endfor %}
+					<div class='inbox-list-empty import-muted d-none' data-inbox-none>No proposal matches the filters.</div>
 				</div>
-				<div class='import-grid' data-import-grid>
+				<div class='inbox-detail-pane' data-inbox-detail>
 					{% for tile in tiles %}
 						{% include 'admin/import/_tile.html.twig' with {tile: tile} %}
 					{% endfor %}
 				</div>
-			{% endif %}
+			</div>
 
 			{% if result and result.unparsed is not empty %}
 				<section class='import-unparsed' id='import-unparsed'>
@@ -98,6 +115,31 @@
 			{% endif %}
 		</div>
 	</main>
+
+	<div class='modal fade' id='importPasteModal' tabindex='-1' aria-labelledby='importPasteTitle' aria-hidden='true'>
+		<div class='modal-dialog modal-dialog-centered modal-lg'>
+			<form method='post' action='{{ path('admin_import_paste') }}' class='modal-content bg-dark text-light'>
+				<input type='hidden' name='_token' value='{{ csrf_token('holiday_import') }}'>
+				<div class='modal-header'>
+					<h5 class='modal-title' id='importPasteTitle'>Paste a holiday list</h5>
+					<button type='button' class='btn-close btn-close-white' data-bs-dismiss='modal' aria-label='Close'></button>
+				</div>
+				<div class='modal-body'>
+					<label class='form-label' for='import-text'>
+						Only the list from a blog or forum, not the whole page. Lines are compared with the stored
+						Polish names; nothing is saved as a holiday.
+					</label>
+					<textarea id='import-text' name='text' class='form-control manage-input' rows='12'
+					          placeholder='1 stycznia - Światowy Dzień Pokoju&#10;14 marca - Dzień Liczby Pi&#10;…'
+					          required></textarea>
+				</div>
+				<div class='modal-footer'>
+					<button type='button' class='btn btn-outline-light' data-bs-dismiss='modal'>Cancel</button>
+					<button type='submit' class='btn btn-primary'><i class='bi bi-funnel me-1'></i>Compare</button>
+				</div>
+			</form>
+		</div>
+	</div>
 
 	<div class='modal fade' id='importRejectModal' tabindex='-1' aria-labelledby='importRejectTitle' aria-hidden='true'>
 		<div class='modal-dialog modal-dialog-centered'>

@@ -92,7 +92,7 @@ label may also be a list of strings, which Chart.js renders as one line per tick
 one hover-only string per category, shown under the tooltip title — that is where detail goes that would crowd the axis
 (the top-reporters chart puts the reporter's e-mail there). The categorical palette in `charts.ts` is fixed-order and
 validated for color-vision deficiency against the
-dark admin surface — series take slots by position; never cycle, recolour or extend the hues ad hoc. Its CVD margin
+dark admin surface — series take slots by position; never cycle, recolor or extend the hues ad hoc. Its CVD margin
 sits in the floor band, which is only legal with a secondary encoding, so **every chart keeps a legend (≥ 2 series) and
 its numbers reachable as text on the same page** — never color alone. In practice that text is a table under the
 chart, and that is the default: do not add a chart without its table. The API page is the one deliberate exception —

@@ -8,6 +8,7 @@ use App\Entity\FixedHoliday;
 use App\Entity\FixedHolidayMetadata;
 use App\Entity\FloatingHoliday;
 use App\Entity\FloatingHolidayMetadata;
+use App\Entity\HolidayImportCandidate;
 use App\Entity\Language;
 use App\Entity\Platform;
 use App\Entity\ReportState;
@@ -17,6 +18,7 @@ use App\Repository\FixedHolidayRepository;
 use App\Service\AdminMetricsService;
 use App\Service\BanService;
 use App\Service\FirebaseUserLookup;
+use App\Service\Import\HolidayImportService;
 use BackedEnum;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -58,7 +60,7 @@ class AdminController extends AbstractController
 	}
 
 	#[Route('/holiday/{kind<fixed|floating>}/new', name: 'holiday_new')]
-	public function holidayNew(string $kind, Request $request): Response
+	public function holidayNew(string $kind, Request $request, HolidayImportService $importService): Response
 	{
 		$languageRepository = $this->entityManager->getRepository(Language::class);
 		/** @var Language[] $languages */
@@ -82,6 +84,7 @@ class AdminController extends AbstractController
 			'translations' => [],
 			'countryCode' => null,
 			'mature' => false,
+			'sourceUrlFromAgent' => null,
 		];
 
 		if ($kind === 'fixed') {
@@ -105,8 +108,8 @@ class AdminController extends AbstractController
 			$context['backLabel'] = 'Floating';
 		}
 
-		// Prefill from an import tile ("Add" on /admin/import): the pasted name, and the source URL the
-		// web check found. The conversion below overrides both, as it copies a whole holiday.
+		// Prefill by query (?name=&url=), kept for links built by hand. An import tile passes ?tile=
+		// instead (below); the conversion further down overrides both, as it copies a whole holiday.
 		$prefillName = trim((string)$request->query->get('name', ''));
 		if ($prefillName !== '') {
 			$context['source']['name'] = mb_substr($prefillName, 0, 255);
@@ -114,6 +117,50 @@ class AdminController extends AbstractController
 		$prefillUrl = trim((string)$request->query->get('url', ''));
 		if (preg_match('#^https?://\S+$#i', $prefillUrl) === 1) {
 			$context['source']['url'] = $prefillUrl;
+		}
+
+		// "Add" on an import tile: everything the tile knows, for the admin to check before saving. The
+		// descriptions were written by agents, hence AI-generated; an agent's URL is marked unchecked.
+		$tileId = filter_var($request->query->get('tile'), FILTER_VALIDATE_INT);
+		$tile = null;
+		if ($tileId !== false && $tileId > 0) {
+			$tile = $this->entityManager->getRepository(HolidayImportCandidate::class)->find($tileId);
+		}
+		if ($tile !== null) {
+			$prefill = $importService->prefill($tile);
+			$context['source']['name'] = mb_substr($prefill->name, 0, 255);
+			if ($kind === 'fixed' && $prefill->day !== null && $prefill->month !== null) {
+				$context['day'] = (string)$prefill->day;
+				$context['month'] = (string)$prefill->month;
+				$context['backUrl'] = $this->generateUrl('admin_create_month', ['month' => $prefill->month]);
+			}
+			if ($prefill->countryCode !== null && $this->entityManager->getRepository(Country::class)->find($prefill->countryCode) !== null) {
+				$context['countryCode'] = $prefill->countryCode;
+			}
+			if ($prefill->tagSlugs !== []) {
+				$context['selectedTagIds'] = array_values(array_map(
+					fn(Category $c) => $c->id,
+					$this->entityManager->getRepository(Category::class)->findBy(['slug' => $prefill->tagSlugs])
+				));
+			}
+			if ($prefill->description !== null) {
+				$context['source']['description'] = $prefill->description->descriptionPl;
+				$context['source']['ai_generated'] = true;
+				foreach ($targets as $target) {
+					if ($target->code === 'en') {
+						$context['translations']['en'] = [
+							'name' => $prefill->description->nameEn,
+							'description' => $prefill->description->descriptionEn,
+							'url' => '',
+							'ai_generated' => true,
+						];
+					}
+				}
+			}
+			if ($prefill->sourceUrl !== null) {
+				$context['source']['url'] = $prefill->sourceUrl;
+				$context['sourceUrlFromAgent'] = $prefill->sourceUrlFromAgent;
+			}
 		}
 
 		$fromKind = $request->query->get('from');

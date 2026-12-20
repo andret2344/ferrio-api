@@ -4,8 +4,13 @@ namespace App\Controller;
 
 use App\DTO\ImportTile;
 use App\Entity\AdminUser;
+use App\Entity\Category;
+use App\Entity\Country;
 use App\Entity\HolidayBlacklistEntry;
 use App\Entity\HolidayImportCandidate;
+use App\Entity\HolidayImportDescription;
+use App\Entity\HolidayImportSubmission;
+use App\Entity\Language;
 use App\Enum\BlacklistReason;
 use App\Enum\ImportCandidateStatus;
 use App\Service\Import\HolidayImportService;
@@ -54,10 +59,28 @@ class AdminImportController extends AbstractController
 			$result = $flashes[0];
 		}
 
+		$tiles = $this->tileViews($this->importService->tiles());
+		$agents = [];
+		$countries = [];
+		foreach ($tiles as $tile) {
+			foreach ($tile['contributors'] as $contributor) {
+				if ($contributor['kind'] === 'agent') {
+					$agents[$contributor['name']] = true;
+				}
+			}
+			foreach ($tile['countries'] as $country) {
+				$countries[$country['code']] = $country['name'];
+			}
+		}
+		ksort($agents);
+		asort($countries);
+
 		return $this->render('admin/import/index.html.twig', [
-			'tiles' => array_map(self::tileView(...), $this->importService->tiles()),
+			'tiles' => $tiles,
 			'result' => $result,
 			'reasons' => BlacklistReason::cases(),
+			'agentNames' => array_keys($agents),
+			'countryNames' => $countries,
 		]);
 	}
 
@@ -103,9 +126,9 @@ class AdminImportController extends AbstractController
 	{
 		$candidate = $this->candidate($id);
 		if ($candidate === null) {
-			return $this->json(['html' => null]);
+			return $this->json(['html' => null, 'row' => null]);
 		}
-		return $this->json(['html' => $this->renderTile($candidate)]);
+		return $this->json($this->rendered($candidate));
 	}
 
 	#[Route('/api/import/{id<\d+>}/remove', name: '_remove', methods: ['POST'])]
@@ -120,7 +143,7 @@ class AdminImportController extends AbstractController
 			return $this->json(['error' => 'Tile not found.'], 404);
 		}
 		$this->importService->remove($candidate);
-		return $this->json(['html' => null]);
+		return $this->json(['html' => null, 'row' => null]);
 	}
 
 	#[Route('/api/import/{id<\d+>}/reject', name: '_reject', methods: ['POST'])]
@@ -143,7 +166,7 @@ class AdminImportController extends AbstractController
 		} catch (InvalidArgumentException $exception) {
 			return $this->json(['error' => $exception->getMessage()], 400);
 		}
-		return $this->json(['html' => null]);
+		return $this->json(['html' => null, 'row' => null]);
 	}
 
 	#[Route('/api/import/{id<\d+>}/ignore', name: '_ignore', methods: ['POST'])]
@@ -162,7 +185,7 @@ class AdminImportController extends AbstractController
 		} catch (InvalidArgumentException $exception) {
 			return $this->json(['error' => $exception->getMessage()], 400);
 		}
-		return $this->json(['html' => $this->renderTile($candidate)]);
+		return $this->json($this->rendered($candidate));
 	}
 
 	#[Route('/api/import/{id<\d+>}/link', name: '_link', methods: ['POST'])]
@@ -186,7 +209,7 @@ class AdminImportController extends AbstractController
 		} catch (InvalidArgumentException $exception) {
 			return $this->json(['error' => $exception->getMessage()], 400);
 		}
-		return $this->json(['html' => $this->renderTile($candidate)]);
+		return $this->json($this->rendered($candidate));
 	}
 
 	/**
@@ -214,7 +237,7 @@ class AdminImportController extends AbstractController
 		}
 		$candidate->verify($verification, new DateTimeImmutable());
 		$this->entityManager->flush();
-		return $this->json(['html' => $this->renderTile($candidate)]);
+		return $this->json($this->rendered($candidate));
 	}
 
 	#[Route('/api/import/blacklist/{id<\d+>}/restore', name: '_restore', methods: ['POST'])]
@@ -252,39 +275,116 @@ class AdminImportController extends AbstractController
 		return $this->entityManager->getRepository(HolidayImportCandidate::class)->find($id);
 	}
 
-	private function renderTile(HolidayImportCandidate $candidate): ?string
+	/**
+	 * @return array{html: string|null, row: string|null} the tile's detail and its list row, both null
+	 *         once it needs no decision
+	 */
+	private function rendered(HolidayImportCandidate $candidate): array
 	{
 		$tile = $this->importService->tile($candidate);
 		if ($tile->status === ImportCandidateStatus::RESOLVED) {
-			return null;
+			return ['html' => null, 'row' => null];
 		}
-		return $this->renderView('admin/import/_tile.html.twig', ['tile' => self::tileView($tile)]);
+		$view = $this->tileViews([$tile])[0];
+		return [
+			'html' => $this->renderView('admin/import/_tile.html.twig', ['tile' => $view]),
+			'row' => $this->renderView('admin/import/_row.html.twig', ['tile' => $view]),
+		];
 	}
 
 	/**
-	 * Everything the tile template needs, worked out here so the page and the JSON actions render a
-	 * tile identically.
+	 * Everything the row and detail templates need, worked out here so the page and the JSON actions
+	 * render a tile identically.
 	 *
+	 * @param list<ImportTile> $tiles
+	 * @return list<array<string, mixed>>
+	 */
+	private function tileViews(array $tiles): array
+	{
+		$keys = [];
+		foreach ($tiles as $tile) {
+			foreach ($tile->candidate->distinctFrom ?? [] as $key) {
+				$keys[] = $key;
+			}
+			foreach ($tile->submissions as $submission) {
+				if ($submission->conflictWith !== null) {
+					$keys[] = $submission->conflictWith;
+				}
+			}
+		}
+		$keyNames = $this->importService->keyNames(array_values(array_unique($keys)));
+		$countryNames = [];
+		foreach ($this->entityManager->getRepository(Country::class)->findAll() as $country) {
+			$countryNames[$country->isoCode] = $country->englishName;
+		}
+		$tagNames = [];
+		foreach ($this->entityManager->getRepository(Category::class)->findAll() as $tag) {
+			$tagNames[$tag->slug] = $tag->nameFor(Language::DEFAULT_CODE) ?? $tag->slug;
+		}
+		return array_map(fn(ImportTile $tile) => self::tileView($tile, $keyNames, $countryNames, $tagNames), $tiles);
+	}
+
+	/**
+	 * @param array<string, string> $keyNames
+	 * @param array<string, string> $countryNames
+	 * @param array<string, string> $tagNames
 	 * @return array<string, mixed>
 	 */
-	private static function tileView(ImportTile $tile): array
+	private static function tileView(ImportTile $tile, array $keyNames, array $countryNames, array $tagNames): array
 	{
 		$candidate = $tile->candidate;
 		$primary = $candidate->primaryDate();
-		$verification = $candidate->verification;
 
-		$addQuery = ['kind' => 'fixed', 'name' => $candidate->name];
-		if ($primary !== null) {
-			$addQuery['day'] = $primary['day'];
-			$addQuery['month'] = $primary['month'];
+		$countries = [];
+		$tags = [];
+		$notes = [];
+		$conflicts = [];
+		foreach ($tile->submissions as $submission) {
+			$by = self::submitter($submission);
+			if ($submission->countryCode !== null) {
+				$code = $submission->countryCode;
+				$countries[$code] ??= ['code' => $code, 'name' => $countryNames[$code] ?? $code, 'count' => 0];
+				$countries[$code]['count']++;
+			}
+			foreach ($submission->tags ?? [] as $slug) {
+				$tags[$slug] ??= ['slug' => $slug, 'name' => $tagNames[$slug] ?? $slug, 'count' => 0, 'missing' => !isset($tagNames[$slug])];
+				$tags[$slug]['count']++;
+			}
+			if ($submission->note !== null) {
+				$notes[] = ['by' => $by, 'text' => $submission->note];
+			}
+			if ($submission->conflictResolution !== null) {
+				$conflicts[] = [
+					'by' => $by,
+					'resolution' => $submission->conflictResolution,
+					'reason' => $submission->conflictReason,
+					'with' => $keyNames[(string)$submission->conflictWith] ?? 'a holiday deleted since',
+					'withTile' => str_starts_with((string)$submission->conflictWith, 'tile:'),
+				];
+			}
 		}
-		$sourceUrl = self::bestSourceUrl($verification);
-		if ($sourceUrl !== null) {
-			$addQuery['url'] = $sourceUrl;
+		usort($countries, fn(array $left, array $right) => $right['count'] <=> $left['count']);
+		usort($tags, fn(array $left, array $right) => $right['count'] <=> $left['count']);
+
+		$distinctFrom = [];
+		foreach ($candidate->distinctFrom ?? [] as $key) {
+			[$kind, $metadataId] = explode(':', $key, 2);
+			$distinctFrom[] = ['kind' => $kind, 'id' => (int)$metadataId, 'name' => $keyNames[$key] ?? 'a holiday deleted since'];
 		}
-		$addFloatingQuery = ['kind' => 'floating', 'name' => $candidate->name];
-		if ($sourceUrl !== null) {
-			$addFloatingQuery['url'] = $sourceUrl;
+
+		$versions = array_map(fn(HolidayImportDescription $description) => [
+			'version' => $description->version,
+			'by' => $description->agent?->name,
+			'merge' => $description->isMerge(),
+			'at' => $description->createdAt,
+		], $tile->descriptions);
+
+		$contributors = self::contributors($tile);
+		$fromAgent = false;
+		foreach ($contributors as $contributor) {
+			if ($contributor['kind'] === 'agent') {
+				$fromAgent = true;
+			}
 		}
 
 		return [
@@ -292,16 +392,34 @@ class AdminImportController extends AbstractController
 			'name' => $candidate->name,
 			'status' => $tile->status,
 			'dates' => $candidate->sortedDates(),
+			'month' => $primary['month'] ?? null,
 			'conflictingDates' => $tile->conflictingDates,
 			'match' => $tile->match,
 			'alternatives' => $tile->alternatives,
-			'verification' => $verification,
+			'verification' => $candidate->verification,
 			'verifiedAt' => $candidate->verifiedAt,
-			'addQuery' => $addQuery,
-			'addFloatingQuery' => $addFloatingQuery,
-			'contributors' => self::contributors($tile),
+			'contributors' => $contributors,
+			'fromAgent' => $fromAgent,
 			'submittedSources' => self::submittedSources($tile),
+			'countries' => array_values($countries),
+			'tags' => array_values($tags),
+			'notes' => $notes,
+			'conflicts' => $conflicts,
+			'distinctFrom' => $distinctFrom,
+			'description' => $tile->currentDescription(),
+			'descriptionVersions' => $versions,
 		];
+	}
+
+	private static function submitter(HolidayImportSubmission $submission): string
+	{
+		if ($submission->agent !== null) {
+			return $submission->agent->name;
+		}
+		if ($submission->admin !== null) {
+			return $submission->admin->username;
+		}
+		return '';
 	}
 
 	/**
@@ -330,8 +448,9 @@ class AdminImportController extends AbstractController
 	}
 
 	/**
-	 * The pages agents said they found the holiday on, each once. Shown as links for the admin to open,
-	 * never prefilled into the new holiday: an agent naming a page is no proof the page says so.
+	 * The pages agents said they found the holiday on, each once, shown as links. "Add" may prefill the
+	 * first one, but the form marks it unchecked until the admin opens it: an agent naming a page is no
+	 * proof the page says so.
 	 *
 	 * @return list<array{url: string, by: string}>
 	 */
@@ -349,21 +468,5 @@ class AdminImportController extends AbstractController
 			$sources[$submission->sourceUrl] = ['url' => $submission->sourceUrl, 'by' => $by];
 		}
 		return array_values($sources);
-	}
-
-	/**
-	 * The URL to prefill as the new holiday's source: the first one the web search actually returned
-	 * that is not another holiday-calendar blog - those are what the import is checking, not evidence.
-	 *
-	 * @param array<string, mixed>|null $verification
-	 */
-	private static function bestSourceUrl(?array $verification): ?string
-	{
-		foreach ($verification['sources'] ?? [] as $source) {
-			if (($source['searched'] ?? false) === true && ($source['kind'] ?? '') !== 'calendar_blog') {
-				return (string)$source['url'];
-			}
-		}
-		return null;
 	}
 }

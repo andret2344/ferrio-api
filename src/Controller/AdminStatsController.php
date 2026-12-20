@@ -34,7 +34,7 @@ class AdminStatsController extends AbstractController
 
 	/**
 	 * Endpoints given their own slice in a per-version doughnut; the rest are summed into "Other".
-	 * The cap exists because a doughnut encodes its categories in colour alone, and `color()` in
+	 * The cap exists because a doughnut encodes its categories in color alone, and `color()` in
 	 * assets/charts.ts wraps around after the palette's 8 slots — a 9th endpoint would repeat a hue
 	 * and two slices would be indistinguishable. Keep this at (palette size - 1) to leave room for
 	 * the "Other" slice.
@@ -314,7 +314,7 @@ class AdminStatsController extends AbstractController
 
 	/**
 	 * The page carries no table, so each slice's hit count goes into its own label — the legend is
-	 * where the numbers are read, and colour is not the only thing carrying them. The share is a
+	 * where the numbers are read, and color is not the only thing carrying them. The share is a
 	 * hover-only note instead, to keep the legend from wrapping.
 	 *
 	 * @param array<string, int> $slices label => hits, in the order they should be drawn

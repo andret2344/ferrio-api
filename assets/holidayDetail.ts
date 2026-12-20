@@ -55,6 +55,22 @@ function attachVisitButton(input: HTMLInputElement, link: HTMLAnchorElement): vo
     refresh();
 }
 
+/**
+ * The "from the agent, not checked" mark under a prefilled source URL goes once the admin opens the page
+ * or replaces the address.
+ */
+function attachUnverifiedMark(input: HTMLInputElement, visit: HTMLAnchorElement): void {
+    const mark = document.getElementById('source-url-unverified');
+    if (!mark) {
+        return;
+    }
+    const clear = (): void => {
+        mark.remove();
+    };
+    visit.addEventListener('click', clear, {once: true});
+    input.addEventListener('input', clear, {once: true});
+}
+
 function setButtonLoading(btn: HTMLButtonElement, loading: boolean, originalIconClass: string): void {
     const icon = btn.querySelector('i');
     if (loading) {
@@ -370,6 +386,7 @@ class DetailPage {
         this.sourceDesc.addEventListener('input', onChange);
         this.sourceUrl.addEventListener('input', () => this.refreshSaveButton());
         attachVisitButton(this.sourceUrl, document.getElementById('source-url-visit') as HTMLAnchorElement);
+        attachUnverifiedMark(this.sourceUrl, document.getElementById('source-url-visit') as HTMLAnchorElement);
         this.sourceAi.addEventListener('change', () => this.refreshSaveButton());
     }
 

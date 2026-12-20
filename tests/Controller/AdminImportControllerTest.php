@@ -76,17 +76,21 @@ class AdminImportControllerTest extends WebTestCase
 		$crawler = $this->client->followRedirect();
 		$this->assertResponseIsSuccessful();
 
-		self::assertStringContainsString('2 new tiles', preg_replace('/\s+/', ' ', $crawler->filter('.import-result')->text()));
+		self::assertStringContainsString('2 new,', preg_replace('/\s+/', ' ', $crawler->filter('.import-result')->text()));
 		self::assertCount(2, $crawler->filter('[data-import-tile]'));
+		self::assertCount(2, $crawler->filter('[data-import-row]'));
 		self::assertCount(1, $crawler->filter('.import-tile-missing'));
 		self::assertCount(1, $crawler->filter('.import-tile-date_mismatch'));
 		self::assertStringContainsString('32 stycznia', $crawler->filter('#import-unparsed')->text());
 
-		// "Add" carries everything the create form can prefill.
-		$add = $crawler->filter('.import-tile-missing a.btn-success')->attr('href');
-		self::assertStringContainsString('/admin/holiday/fixed/new?', $add);
-		self::assertStringContainsString('day=3', $add);
-		self::assertStringContainsString('month=4', $add);
+		// "Add" names the tile; the form reads the rest from it.
+		$tileId = $crawler->filter('.import-tile-missing')->attr('data-import-tile');
+		$add = $crawler->filter('.import-tile-missing [data-import-add]')->attr('href');
+		self::assertSame('/admin/holiday/fixed/new?tile=' . $tileId, $add);
+		$form = $this->client->request('GET', $add);
+		self::assertSame('Dzień Kota', $form->filter('#source-name')->text());
+		self::assertSame('3', $form->filter('#meta-day')->attr('value'));
+		self::assertSame('4', $form->filter('#meta-month')->attr('value'));
 	}
 
 	public function testTilesSurviveLeavingThePage(): void
@@ -300,7 +304,7 @@ class AdminImportControllerTest extends WebTestCase
 	private function paste(string $text): void
 	{
 		$crawler = $this->client->request('GET', '/admin/import');
-		$token = $crawler->filter('form.import-paste input[name="_token"]')->attr('value');
+		$token = $crawler->filter('#importPasteModal input[name="_token"]')->attr('value');
 		$this->client->request('POST', '/admin/import', ['text' => $text, '_token' => $token]);
 	}
 

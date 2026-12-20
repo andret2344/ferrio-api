@@ -8,7 +8,7 @@ use Override;
  * Local-dev stand-in for the Firebase Admin SDK: there are no Firebase credentials on a dev box, so
  * the real lookup resolves nothing and every reporter shows up as a bare UID. This maps the UIDs that
  * exist in the local database to made-up names and e-mails, purely so the admin UI has something
- * human to render. Unknown UIDs keep the production behaviour (no name, no e-mail, identicon avatar).
+ * human to render. Unknown UIDs keep the production behavior (no name, no e-mail, identicon avatar).
  */
 class DevFirebaseUserLookup extends FirebaseUserLookup
 {

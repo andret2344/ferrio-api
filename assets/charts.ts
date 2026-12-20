@@ -3,8 +3,8 @@ import {Chart, ChartConfiguration, ChartDataset, registerables} from 'chart.js';
 Chart.register(...registerables);
 
 // Categorical slots, dark steps, kept in this fixed order — the order is what keeps adjacent series
-// separable for colour-vision deficiencies, so series take slots by position and hues are never
-// cycled or recoloured when a series disappears. Every chart on these pages also ships a legend and
+// separable for color-vision deficiencies, so series take slots by position and hues are never
+// cycled or recolored when a series disappears. Every chart on these pages also ships a legend and
 // the same numbers in a table underneath, which is the secondary encoding the palette requires.
 const PALETTE = ['#3987e5', '#199e70', '#c98500', '#008300', '#9085e9', '#e66767', '#d55181', '#d95926'];
 
@@ -51,7 +51,7 @@ function lineDatasets(spec: ChartSpec): ChartDataset<'line'>[] {
     }));
 }
 
-// A 2px ring in the surface colour is the gap that keeps touching marks — stacked segments, adjacent
+// A 2px ring in the surface color is the gap that keeps touching marks — stacked segments, adjacent
 // bars, doughnut arcs — from bleeding into one another.
 function barDatasets(spec: ChartSpec): ChartDataset<'bar'>[] {
     return spec.series.map((series, index) => ({

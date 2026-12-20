@@ -1,9 +1,10 @@
-{# One import tile. Rendered by the page and re-rendered by every tile action (AdminImportController),
-   so this file is the only definition of how a tile looks. #}
+{# The detail of one proposal (an import tile). Rendered by the page and re-rendered by every tile action
+   (AdminImportController), together with its list row (_row.html.twig), so this file is the only
+   definition of how a proposal reads. Agent text goes through Twig's escaping like any other. #}
 {% set months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'] %}
 {% set status = tile.status.value %}
 {% set conflictKeys = tile.conflictingDates|map(d => d.day ~ '.' ~ d.month) %}
-<article class='import-tile import-tile-{{ status }}' data-import-tile='{{ tile.id }}'
+<article class='import-tile inbox-detail import-tile-{{ status }}' data-import-tile='{{ tile.id }}' hidden
          data-name='{{ tile.name|e('html_attr') }}'
          data-remove-url='{{ path('admin_import_remove', {id: tile.id}) }}'
          data-reject-url='{{ path('admin_import_reject', {id: tile.id}) }}'
@@ -11,124 +12,209 @@
          data-link-url='{{ path('admin_import_link', {id: tile.id}) }}'
          data-verify-url='{{ path('admin_import_verify', {id: tile.id}) }}'
          data-show-url='{{ path('admin_import_show', {id: tile.id}) }}'>
-	<header class='import-tile-header'>
+	<button type='button' class='btn btn-sm btn-outline-light inbox-back' data-inbox-back>
+		<i class='bi bi-chevron-left me-1'></i>List
+	</button>
+	<header class='inbox-detail-head'>
+		<h2 class='import-tile-name'>{{ tile.name }}</h2>
 		<span class='import-status import-status-{{ status }}'>{{ tile.status.label }}</span>
-		<button type='button' class='import-tile-remove' data-import-action='remove'
-		        title='Remove the tile - it comes back if a paste mentions the holiday again'
-		        aria-label='Remove tile'>
-			<i class='bi bi-x-lg'></i>
-		</button>
-	</header>
-	<h3 class='import-tile-name'>{{ tile.name }}</h3>
-	{% if tile.contributors is not empty %}
-		<div class='import-contributors'>
-			{% for contributor in tile.contributors %}
-				<span class='import-contributor import-contributor-{{ contributor.kind }}'
-				      title='{{ contributor.kind == 'agent' ? 'Proposed by the agent' : 'Pasted by' }} {{ contributor.name }}{{ contributor.count > 1 ? ', ' ~ contributor.count ~ ' times' : '' }}'>
-					<i class='bi {{ contributor.kind == 'agent' ? 'bi-robot' : 'bi-person' }}'></i>{{ contributor.name }}
-				</span>
+		<span class='inbox-detail-flags'>
+			{% for country in tile.countries %}
+				<span class='inbox-flag' title='{{ country.name }}{{ country.count > 1 ? ', ' ~ country.count ~ ' times' : '' }}'>{{ country.code|flag }}</span>
 			{% endfor %}
-		</div>
-	{% endif %}
+		</span>
+	</header>
 
-	<div class='import-tile-dates'>
+	<div class='inbox-chips'>
 		{% for date in tile.dates %}
 			{% set conflicting = (date.day ~ '.' ~ date.month) in conflictKeys %}
 			<span class='import-date{{ conflicting ? ' import-date-conflict' : '' }}'
-			      title='Given by {{ date.count }} {{ date.count == 1 ? 'paste' : 'pastes' }}'>
+			      title='Given by {{ date.count }} {{ date.count == 1 ? 'source' : 'sources' }}'>
 				{{ date.day }} {{ months[date.month - 1] }}
 				{% if date.count > 1 %}<span class='import-date-count'>&times;{{ date.count }}</span>{% endif %}
 			</span>
 		{% endfor %}
+		{% for tag in tile.tags %}
+			<span class='inbox-chip inbox-chip-tag{{ tag.missing ? ' inbox-chip-missing' : '' }}'
+			      title='{{ tag.missing ? 'This tag no longer exists' : 'Given by ' ~ tag.count ~ (tag.count == 1 ? ' proposal' : ' proposals') }}'>
+				<i class='bi bi-tag'></i>{{ tag.name }}
+			</span>
+		{% endfor %}
+		{% for contributor in tile.contributors %}
+			<span class='import-contributor import-contributor-{{ contributor.kind }}'
+			      title='{{ contributor.kind == 'agent' ? 'Proposed by the agent' : 'Pasted by' }} {{ contributor.name }}{{ contributor.count > 1 ? ', ' ~ contributor.count ~ ' times' : '' }}'>
+				<i class='bi {{ contributor.kind == 'agent' ? 'bi-robot' : 'bi-person' }}'></i>{{ contributor.name }}
+			</span>
+		{% endfor %}
 	</div>
 
-	{% if tile.submittedSources is not empty %}
-		<ul class='import-sources import-submitted-sources'>
-			{% for source in tile.submittedSources %}
-				<li>
-					<a href='{{ source.url }}' target='_blank' rel='noopener noreferrer nofollow'
-					   title='{{ source.url|e('html_attr') }}'>{{ (source.url|split('/'))[2] ?? source.url }}</a>
-					{% if source.by %}<span class='import-source-kind'>via {{ source.by }}</span>{% endif %}
-				</li>
+	{% if tile.conflicts is not empty or tile.distinctFrom is not empty %}
+		<section class='inbox-section'>
+			<h3 class='inbox-section-title'><i class='bi bi-signpost-split'></i>Country conflict</h3>
+			{% for conflict in tile.conflicts %}
+				<div class='inbox-conflict'>
+					Name matched <strong>{{ conflict.with }}</strong>{{ conflict.withTile ? ' (another proposal)' : '' }},
+					but the countries differ.
+					<span class='import-contributor import-contributor-agent'><i class='bi bi-robot'></i>{{ conflict.by }}</span>
+					decided:
+					{% if conflict.resolution == 'distinct' %}
+						<strong>a different holiday</strong> - kept as its own proposal.
+					{% else %}
+						<strong>the same holiday</strong>.
+					{% endif %}
+					{% if conflict.reason %}<div class='inbox-conflict-reason'>{{ conflict.reason }}</div>{% endif %}
+				</div>
 			{% endfor %}
-		</ul>
-	{% endif %}
-
-	{% if status == 'date_mismatch' and tile.match %}
-		<p class='import-tile-note'>
-			Stored as
-			<a class='translation-link' href='{{ path('admin_holiday_detail', {kind: tile.match.kind, id: tile.match.metadataId}) }}'
-			   target='_blank' rel='noopener'>{{ tile.match.name }}</a>
-			on <strong>{{ tile.match.day }} {{ months[tile.match.month - 1] }}</strong>.
-		</p>
-	{% elseif status == 'ambiguous' %}
-		<p class='import-tile-note'>Close to a stored holiday - the same one?</p>
-		<ul class='import-alternatives'>
-			{% for alternative in tile.alternatives %}
-				{% set stored = alternative.candidate %}
-				<li>
-					<div class='import-alternative-main'>
-						<a class='translation-link' href='{{ path('admin_holiday_detail', {kind: stored.kind, id: stored.metadataId}) }}'
-						   target='_blank' rel='noopener'>{{ stored.name }}</a>
-						<span class='import-muted'>
-							{% if stored.kind == 'fixed' %}{{ stored.day }} {{ months[stored.month - 1] }}{% else %}floating{% endif %}
-							&middot; {{ (alternative.score * 100)|round }}%
-						</span>
-					</div>
-					<button type='button' class='btn btn-sm btn-outline-light' data-import-action='link'
-					        data-kind='{{ stored.kind }}' data-metadata-id='{{ stored.metadataId }}'>
-						This is it
-					</button>
-				</li>
+			{% for holiday in tile.distinctFrom %}
+				<p class='import-muted mb-0'>
+					Not matched against
+					<a class='translation-link' href='{{ path('admin_holiday_detail', {kind: holiday.kind, id: holiday.id}) }}'
+					   target='_blank' rel='noopener'>{{ holiday.name }}</a>
+					- declared a different holiday.
+				</p>
 			{% endfor %}
-		</ul>
-	{% endif %}
-
-	{% if tile.verification %}
-		{% set check = tile.verification %}
-		{% set existsLabels = {yes: 'Exists', no: 'Looks invented', unclear: 'Unclear'} %}
-		{% set kindLabels = {authority: 'official', media: 'media', encyclopedia: 'encyclopedia', calendar_blog: 'calendar blog', other: 'other'} %}
-		<section class='import-check'>
-			<div class='import-check-head'>
-				<span class='import-badge import-exists-{{ check.exists }}'>{{ existsLabels[check.exists] ?? check.exists }}</span>
-				<span class='import-badge import-confidence-{{ check.confidence }}'>{{ check.confidence }} confidence</span>
-				{% if check.date %}
-					<span class='import-muted'>sources say {{ check.date }}</span>
-				{% endif %}
-				{% if tile.verifiedAt %}
-					<span class='import-muted ms-auto' title='Checked {{ tile.verifiedAt|date('Y-m-d H:i') }}'>{{ tile.verifiedAt|date('Y-m-d') }}</span>
-				{% endif %}
-			</div>
-			{% if check.origin %}
-				<p class='import-check-origin'>{{ check.origin }}</p>
-			{% endif %}
-			{% if check.summary %}
-				<p class='import-check-summary'>{{ check.summary }}</p>
-			{% endif %}
-			{% if check.date_note %}
-				<p class='import-check-summary import-muted'>{{ check.date_note }}</p>
-			{% endif %}
-			{% if check.sources is not empty %}
-				<ul class='import-sources'>
-					{% for source in check.sources %}
-						<li>
-							<a href='{{ source.url }}' target='_blank' rel='noopener noreferrer'
-							   title='{{ source.url|e('html_attr') }}'>{{ (source.url|split('/'))[2] ?? source.url }}</a>
-							<span class='import-source-kind'>{{ kindLabels[source.kind] ?? source.kind }}</span>
-							{% if not source.searched|default(false) %}
-								<span class='import-source-unconfirmed'
-								      title='Named by the model, but not among the pages its web search returned'>unconfirmed</span>
-							{% endif %}
-						</li>
-					{% endfor %}
-				</ul>
-			{% endif %}
 		</section>
 	{% endif %}
 
-	<footer class='import-tile-actions'>
+	{% if status == 'date_mismatch' and tile.match %}
+		<section class='inbox-section'>
+			<h3 class='inbox-section-title'><i class='bi bi-calendar-x'></i>Date conflict</h3>
+			<p class='mb-0'>
+				Stored as
+				<a class='translation-link' href='{{ path('admin_holiday_detail', {kind: tile.match.kind, id: tile.match.metadataId}) }}'
+				   target='_blank' rel='noopener'>{{ tile.match.name }}</a>
+				on <strong>{{ tile.match.day }} {{ months[tile.match.month - 1] }}</strong>.
+			</p>
+		</section>
+	{% elseif status == 'ambiguous' %}
+		<section class='inbox-section'>
+			<h3 class='inbox-section-title'><i class='bi bi-question-circle'></i>Close to a stored holiday - the same one?</h3>
+			<ul class='import-alternatives'>
+				{% for alternative in tile.alternatives %}
+					{% set stored = alternative.candidate %}
+					<li>
+						<div class='import-alternative-main'>
+							<a class='translation-link' href='{{ path('admin_holiday_detail', {kind: stored.kind, id: stored.metadataId}) }}'
+							   target='_blank' rel='noopener'>{{ stored.name }}</a>
+							<span class='import-muted'>
+								{% if stored.kind == 'fixed' %}{{ stored.day }} {{ months[stored.month - 1] }}{% else %}floating{% endif %}
+								&middot; {{ (alternative.score * 100)|round }}%
+							</span>
+						</div>
+						<button type='button' class='btn btn-sm btn-outline-light' data-import-action='link'
+						        data-kind='{{ stored.kind }}' data-metadata-id='{{ stored.metadataId }}'>
+							This is it
+						</button>
+					</li>
+				{% endfor %}
+			</ul>
+		</section>
+	{% endif %}
+
+	<section class='inbox-section'>
+		{% if tile.description %}
+			<h3 class='inbox-section-title'>
+				<i class='bi bi-card-text'></i>Description
+				<span class='import-muted inbox-section-hint'>one merged version, written by agents</span>
+			</h3>
+			<div class='inbox-description'><span class='inbox-description-lang'>pl</span>{{ tile.description.descriptionPl }}</div>
+			<div class='inbox-description'><span class='inbox-description-lang'>en · {{ tile.description.nameEn }}</span>{{ tile.description.descriptionEn }}</div>
+			{% if tile.descriptionVersions|length > 1 %}
+				<details class='inbox-versions'>
+					<summary class='import-muted'>Versions ({{ tile.descriptionVersions|length }})</summary>
+					<ul>
+						{% for version in tile.descriptionVersions %}
+							<li>
+								v{{ version.version }} · {{ version.by ?? 'unknown' }}{{ version.merge ? ' · merged' : '' }} ·
+								<time datetime='{{ version.at|date('c') }}' title='{{ version.at|date('Y-m-d H:i') }}'>{{ version.at|date('Y-m-d') }}</time>
+							</li>
+						{% endfor %}
+					</ul>
+				</details>
+			{% endif %}
+		{% else %}
+			<h3 class='inbox-section-title'><i class='bi bi-card-text'></i>Description</h3>
+			<p class='import-muted mb-0'>None yet - the holiday page can generate one after adding.</p>
+		{% endif %}
+	</section>
+
+	{% if tile.notes is not empty %}
+		<section class='inbox-section'>
+			<h3 class='inbox-section-title'><i class='bi bi-sticky'></i>Notes from agents</h3>
+			{% for note in tile.notes %}
+				<div class='inbox-note'>
+					<span class='import-contributor import-contributor-agent'><i class='bi bi-robot'></i>{{ note.by }}</span>
+					{{ note.text }}
+				</div>
+			{% endfor %}
+		</section>
+	{% endif %}
+
+	{% if tile.submittedSources is not empty %}
+		<section class='inbox-section'>
+			<h3 class='inbox-section-title'><i class='bi bi-link-45deg'></i>Sources from agents</h3>
+			<ul class='import-sources import-submitted-sources'>
+				{% for source in tile.submittedSources %}
+					<li>
+						<a href='{{ source.url }}' target='_blank' rel='noopener noreferrer nofollow'
+						   title='{{ source.url|e('html_attr') }}'>{{ (source.url|split('/'))[2] ?? source.url }}</a>
+						{% if source.by %}<span class='import-source-kind'>via {{ source.by }}</span>{% endif %}
+					</li>
+				{% endfor %}
+			</ul>
+		</section>
+	{% endif %}
+
+	<section class='inbox-section'>
+		<h3 class='inbox-section-title'><i class='bi bi-search'></i>Web check</h3>
+		{% if tile.verification %}
+			{% set check = tile.verification %}
+			{% set existsLabels = {yes: 'Exists', no: 'Looks invented', unclear: 'Unclear'} %}
+			{% set kindLabels = {authority: 'official', media: 'media', encyclopedia: 'encyclopedia', calendar_blog: 'calendar blog', other: 'other'} %}
+			<div class='import-check'>
+				<div class='import-check-head'>
+					<span class='import-badge import-exists-{{ check.exists }}'>{{ existsLabels[check.exists] ?? check.exists }}</span>
+					<span class='import-badge import-confidence-{{ check.confidence }}'>{{ check.confidence }} confidence</span>
+					{% if check.date %}
+						<span class='import-muted'>sources say {{ check.date }}</span>
+					{% endif %}
+					{% if tile.verifiedAt %}
+						<span class='import-muted ms-auto' title='Checked {{ tile.verifiedAt|date('Y-m-d H:i') }}'>{{ tile.verifiedAt|date('Y-m-d') }}</span>
+					{% endif %}
+				</div>
+				{% if check.origin %}
+					<p class='import-check-origin'>{{ check.origin }}</p>
+				{% endif %}
+				{% if check.summary %}
+					<p class='import-check-summary'>{{ check.summary }}</p>
+				{% endif %}
+				{% if check.date_note %}
+					<p class='import-check-summary import-muted'>{{ check.date_note }}</p>
+				{% endif %}
+				{% if check.sources is not empty %}
+					<ul class='import-sources'>
+						{% for source in check.sources %}
+							<li>
+								<a href='{{ source.url }}' target='_blank' rel='noopener noreferrer'
+								   title='{{ source.url|e('html_attr') }}'>{{ (source.url|split('/'))[2] ?? source.url }}</a>
+								<span class='import-source-kind'>{{ kindLabels[source.kind] ?? source.kind }}</span>
+								{% if not source.searched|default(false) %}
+									<span class='import-source-unconfirmed'
+									      title='Named by the model, but not among the pages its web search returned'>unconfirmed</span>
+								{% endif %}
+							</li>
+						{% endfor %}
+					</ul>
+				{% endif %}
+			</div>
+		{% else %}
+			<p class='import-muted mb-0'>Not checked yet.</p>
+		{% endif %}
+	</section>
+
+	<footer class='import-tile-actions inbox-actions'>
 		<button type='button' class='btn btn-sm btn-outline-info' data-import-action='verify'
-		        title='Search the web for this holiday (takes up to a few minutes)'>
+		        title='Search the web for this holiday (takes up to a few minutes) - C'>
 			<i class='bi bi-search me-1'></i>{{ tile.verification ? 'Re-check' : 'Check' }}
 		</button>
 		{% if status == 'date_mismatch' %}
@@ -142,17 +228,25 @@
 				Ignore
 			</button>
 		{% else %}
-			<div class='btn-group'>
-				<a class='btn btn-sm btn-success' href='{{ path('admin_holiday_new', tile.addQuery) }}'
-				   target='_blank' rel='noopener'>
-					<i class='bi bi-plus-lg me-1'></i>{{ status == 'ambiguous' ? 'Add as new' : 'Add' }}
+			<div class='btn-group' role='group' aria-label='Add as'>
+				<a class='btn btn-sm btn-success' data-import-add href='{{ path('admin_holiday_new', {kind: 'fixed', tile: tile.id}) }}'
+				   target='_blank' rel='noopener'
+				   title='Opens the new holiday form with everything this proposal has - A'>
+					<i class='bi bi-plus-lg me-1'></i>Fixed
 				</a>
-				<a class='btn btn-sm btn-outline-success' href='{{ path('admin_holiday_new', tile.addFloatingQuery) }}'
-				   target='_blank' rel='noopener' title='Add as a floating holiday'>floating</a>
+				<a class='btn btn-sm btn-success' href='{{ path('admin_holiday_new', {kind: 'floating', tile: tile.id}) }}'
+				   target='_blank' rel='noopener' title='Add as a floating holiday - the date rule is yours to fill in'>
+					<i class='bi bi-plus-lg me-1'></i>Floating
+				</a>
 			</div>
-			<button type='button' class='btn btn-sm btn-outline-danger' data-import-action='reject'>
+			<button type='button' class='btn btn-sm btn-outline-danger' data-import-action='reject' title='Reject - R'>
 				<i class='bi bi-slash-circle me-1'></i>Reject
 			</button>
 		{% endif %}
+		<button type='button' class='btn btn-sm btn-outline-secondary' data-import-action='remove'
+		        title='Drop it - it comes back if a source mentions it again' aria-label='Remove'>
+			<i class='bi bi-x-lg'></i>
+		</button>
+		<span class='inbox-kbd-hint'><kbd>J</kbd>/<kbd>K</kbd> next/prev · <kbd>A</kbd> add · <kbd>R</kbd> reject · <kbd>C</kbd> check</span>
 	</footer>
 </article>

@@ -47,8 +47,9 @@ Data: every holiday that reaches a tile - agent submission or admin paste - is a
 `HolidayImportSubmission` (who, name, date, `source_url`, `verdict` at submit time). It refers to the
 tile by a plain `candidate_id` with no FK, because tiles are deleted (Remove, prune) and the history
 must survive. Its current `SubmissionFate` is computed on read (`HolidayImportService::fates`), never
-stored. Tiles show contributors (agent / admin chips) and agent source URLs as links - never
-prefilled into "Add": an agent naming a page is no proof.
+stored. Tiles show contributors (agent / admin chips), flags, tags, notes, conflicts and agent
+source URLs as links. "Add" prefills an agent's URL only when the web check found none, and the form
+marks it "not checked" until the admin opens it: an agent naming a page is no proof.
 
 Rules the code relies on:
 - An agent's date counts on a tile once per agent and tile; agents copy the same blogs.

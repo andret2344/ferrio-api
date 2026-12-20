@@ -148,6 +148,14 @@
 									</a>
 								</div>
 								<div class='url-suggestions d-none' id='source-url-suggestions'></div>
+								{% if sourceUrlFromAgent|default(null) %}
+									{# An agent naming a page is no proof the page says so: the mark goes once the
+									   admin opens it (Visit URL) or types another address (assets/holidayDetail.ts). #}
+									<div class='source-url-unverified' id='source-url-unverified' role='status'>
+										<i class='bi bi-exclamation-triangle me-1'></i>From the agent {{ sourceUrlFromAgent }}, not checked -
+										open it with Visit URL before saving.
+									</div>
+								{% endif %}
 							</div>
 							<div class='form-check form-switch mt-3'>
 								<input class='form-check-input' type='checkbox' id='source-ai-generated'

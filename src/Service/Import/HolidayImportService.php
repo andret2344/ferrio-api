@@ -5,6 +5,7 @@ namespace App\Service\Import;
 use App\DTO\AgentProposal;
 use App\DTO\HolidayCandidate;
 use App\DTO\ImportResult;
+use App\DTO\ImportPrefill;
 use App\DTO\ImportTile;
 use App\DTO\ParsedHoliday;
 use App\DTO\ProposalDescription;
@@ -12,10 +13,13 @@ use App\DTO\SubmissionResult;
 use App\Entity\AdminUser;
 use App\Entity\AgentAccount;
 use App\Entity\Country;
+use App\Entity\FixedHoliday;
+use App\Entity\FloatingHoliday;
 use App\Entity\HolidayBlacklistEntry;
 use App\Entity\HolidayImportCandidate;
 use App\Entity\HolidayImportDescription;
 use App\Entity\HolidayImportSubmission;
+use App\Entity\Language;
 use App\Enum\BlacklistReason;
 use App\Enum\ConflictResolution;
 use App\Enum\HolidayDiffStatus;
@@ -475,6 +479,112 @@ class HolidayImportService
 		return $this->withSubmissions([$this->evaluate($candidate, $candidates, self::index($candidates))])[0];
 	}
 
+	/**
+	 * What "Add" fills into the new holiday form: the date the sources agree on, the country and tags the
+	 * agents gave most, the merged description, and a source URL - the one the web check found if any,
+	 * else the first an agent named, which the form marks as unchecked.
+	 */
+	public function prefill(HolidayImportCandidate $candidate): ImportPrefill
+	{
+		$tile = $this->tile($candidate);
+		$countries = [];
+		$tags = [];
+		$agentUrl = null;
+		$agentName = null;
+		foreach ($tile->submissions as $submission) {
+			if ($submission->countryCode !== null) {
+				$countries[$submission->countryCode] = ($countries[$submission->countryCode] ?? 0) + 1;
+			}
+			foreach ($submission->tags ?? [] as $slug) {
+				$tags[$slug] = ($tags[$slug] ?? 0) + 1;
+			}
+			if ($agentUrl === null && $submission->agent !== null && $submission->sourceUrl !== null) {
+				$agentUrl = $submission->sourceUrl;
+				$agentName = $submission->agent->name;
+			}
+		}
+		arsort($countries);
+		arsort($tags);
+		$country = null;
+		if ($countries !== []) {
+			$country = (string)array_key_first($countries);
+		}
+
+		$url = self::bestSourceUrl($candidate->verification);
+		$urlFromAgent = null;
+		if ($url === null && $agentUrl !== null) {
+			$url = $agentUrl;
+			$urlFromAgent = $agentName;
+		}
+		$primary = $candidate->primaryDate();
+		return new ImportPrefill(
+			$candidate->name,
+			$primary['day'] ?? null,
+			$primary['month'] ?? null,
+			$country,
+			array_map('strval', array_keys($tags)),
+			$tile->currentDescription(),
+			$url,
+			$urlFromAgent
+		);
+	}
+
+	/**
+	 * The URL the web check vouches for: the first one its search really returned that is not another
+	 * holiday-calendar blog - those are what the import is checking, not evidence.
+	 *
+	 * @param array<string, mixed>|null $verification
+	 */
+	public static function bestSourceUrl(?array $verification): ?string
+	{
+		foreach ($verification['sources'] ?? [] as $source) {
+			if (($source['searched'] ?? false) === true && ($source['kind'] ?? '') !== 'calendar_blog') {
+				return (string)$source['url'];
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Display names for holiday keys as tiles store them - "fixed:12" / "floating:3" (stored holidays,
+	 * their Polish name) and "tile:7" (another tile). A key whose row is gone is left out.
+	 *
+	 * @param list<string> $keys
+	 * @return array<string, string>
+	 */
+	public function keyNames(array $keys): array
+	{
+		$ids = ['fixed' => [], 'floating' => [], 'tile' => []];
+		foreach ($keys as $key) {
+			[$kind, $id] = array_pad(explode(':', $key, 2), 2, '');
+			if (isset($ids[$kind]) && ctype_digit($id)) {
+				$ids[$kind][] = (int)$id;
+			}
+		}
+		$names = [];
+		foreach (['fixed' => FixedHoliday::class, 'floating' => FloatingHoliday::class] as $kind => $class) {
+			if ($ids[$kind] === []) {
+				continue;
+			}
+			$rows = $this->entityManager->createQuery(
+				'SELECT IDENTITY(h.metadata) AS id, h.name AS name FROM ' . $class . ' h
+				WHERE h.language = :language AND h.metadata IN (:ids)'
+			)
+				->setParameter('language', Language::DEFAULT_CODE)
+				->setParameter('ids', $ids[$kind])
+				->getArrayResult();
+			foreach ($rows as $row) {
+				$names[$kind . ':' . $row['id']] = (string)$row['name'];
+			}
+		}
+		if ($ids['tile'] !== []) {
+			foreach ($this->entityManager->getRepository(HolidayImportCandidate::class)->findBy(['id' => $ids['tile']]) as $tile) {
+				$names['tile:' . $tile->id] = $tile->name;
+			}
+		}
+		return $names;
+	}
+
 	public function remove(HolidayImportCandidate $candidate): void
 	{
 		$this->entityManager->remove($candidate);
@@ -641,7 +751,7 @@ class HolidayImportService
 	}
 
 	/**
-	 * Attaches to each tile who submitted it, with one query for all of them.
+	 * Attaches to each tile who submitted it and its description versions, with one query each for all.
 	 *
 	 * @param list<ImportTile> $tiles
 	 * @return list<ImportTile>
@@ -666,8 +776,12 @@ class HolidayImportService
 		foreach ($rows as $row) {
 			$byTile[$row->candidateId][] = $row;
 		}
+		$descriptionsByTile = [];
+		foreach ($this->entityManager->getRepository(HolidayImportDescription::class)->findBy(['candidateId' => $ids], ['version' => 'ASC']) as $description) {
+			$descriptionsByTile[$description->candidateId][] = $description;
+		}
 		return array_map(
-			fn(ImportTile $tile) => $tile->withSubmissions($byTile[$tile->candidate->id] ?? []),
+			fn(ImportTile $tile) => $tile->withSubmissions($byTile[$tile->candidate->id] ?? [], $descriptionsByTile[$tile->candidate->id] ?? []),
 			$tiles
 		);
 	}

@@ -67,9 +67,12 @@ carry typos, duplicates and invented holidays, so the decision to store a row is
 The panel counterpart of `app:holiday:diff`, and the one meant for real use: holidays are edited on production only,
 so the comparison has to run against the production database, which the CLI on a dev machine does not have.
 `AdminImportController` serves `/admin/import` (route `admin_import`, sidebar Inbox → New holidays) and
-`/admin/import/blacklist` (`admin_import_blacklist`). The admin pastes text (no URL fetching, on purpose: a
-server-side fetch drags in page chrome, fails behind Cloudflare and would need SSRF guards) and gets **tiles**
-that persist in `holiday_import_candidate` (`HolidayImportCandidate`) until settled.
+`/admin/import/blacklist` (`admin_import_blacklist`). Agents' proposals and the admin's pastes (a modal behind
+the toolbar's Paste button; no URL fetching, on purpose: a server-side fetch drags in page chrome, fails behind
+Cloudflare and would need SSRF guards) become **tiles** that persist in `holiday_import_candidate`
+(`HolidayImportCandidate`) until settled. The page is an inbox: a list (`_row.html.twig`, filtered client-side by
+name, status, source, country and month through `data-*`) beside the selected tile's detail (`_tile.html.twig`);
+below 900 px the list, then the detail. Keys: J/K move, A adds as fixed, R rejects, C checks.
 
 `HolidayImportService` owns the logic, reusing `HolidayTextParser`, `HolidayDiffService` and `HolidayNameMatcher`:
 
@@ -80,7 +83,11 @@ that persist in `holiday_import_candidate` (`HolidayImportCandidate`) until sett
   paste. Disagreeing dates stay on one tile, because the disagreement is the information.
 - A tile's status (`ImportCandidateStatus`: missing / ambiguous / date_mismatch / resolved) is **computed on every
   render, never stored**. That is what makes a tile vanish once its holiday exists, whichever page added it;
-  "Add" just opens `admin_holiday_new` prefilled via `?name=&day=&month=&url=` (in a new tab; the page re-fetches
+  "Add" (`[+ Fixed | + Floating]`) opens `admin_holiday_new?tile=ID`, which takes `HolidayImportService::prefill`:
+  the name, the date (fixed only), the country agents gave most often, every tag, the merged description in
+  both languages marked AI-generated, and the URL the web check found - else an agent's URL, marked "not
+  checked" in the form until the admin clicks Visit or edits it (`?name=&day=&month=&url=` still works by hand).
+  It opens in a new tab; the page re-fetches
   that tile on return via `GET /admin/api/import/{id}`). A paste deletes resolved rows unless they hold a decision.
 - Decisions: "This is it" links an ambiguous tile to a stored holiday (`linked_kind` / `linked_metadata_id`, an
   alias remembered across pastes); "Ignore" on a date conflict stores the *pair* `stored>source`
@@ -97,8 +104,9 @@ verdict is flagged `searched` when the web search really returned that page (`We
 the generator: the answer carries no citations); the others - URLs the model wrote down without finding them - render
 as "unconfirmed". The action releases the session after the CSRF check and before calling the verifier, as the generator does
 (`rules/holiday-detail.md`); otherwise a batch of checks runs one at a time and blocks the panel. The verifier is injected into the `verify` action only, so the other pages never build an HTTP
-client. Tile actions answer `{html}` - the tile re-rendered from `admin/import/_tile.html.twig`, or `null` when it
-is gone - and `assets/holidayImport.ts` only swaps it in.
+client. Tile actions answer `{html, row}` - the detail and the list row re-rendered from
+`admin/import/_tile.html.twig` and `_row.html.twig`, both `null` when the tile is gone - and
+`assets/holidayImport.ts` only swaps them in.
 
 AI agents feed the same tiles through `/agent/proposals`, with their own firewall and token accounts;
 tiles show who submitted them. Details in `.claude/rules/agent-proposals.md`.

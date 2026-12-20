@@ -2,6 +2,7 @@
 
 namespace App\Tests\Controller;
 
+use App\Entity\AdminUser;
 use App\Entity\AgentAccount;
 use App\Entity\Category;
 use App\Entity\CategoryTranslation;
@@ -241,6 +242,39 @@ class AgentProposalDetailsTest extends WebTestCase
 		$this->merge($created['id'], 1, 'theirs', $this->otherToken);
 
 		self::assertResponseStatusCodeSame(404);
+	}
+
+	public function testInboxShowsWhatAgentsSaidAndAddPrefillsIt(): void
+	{
+		$this->submit($this->kota([
+			'country' => 'PL',
+			'tags' => ['animals'],
+			'note' => 'Brakuje tagu "koty".',
+		] + $this->description('v1')));
+		$this->submit($this->firstOfMarch('PL', 'distinct'));
+		$this->client->loginUser($this->entityManager->getRepository(AdminUser::class)->findOneBy([]));
+
+		$crawler = $this->client->request('GET', '/admin/import');
+
+		self::assertResponseIsSuccessful();
+		$kota = $crawler->filter('[data-import-tile]')->reduce(fn($node) => $node->attr('data-name') === 'Dzień Kota');
+		self::assertSame('Poland', $kota->filter('.inbox-flag')->attr('title'));
+		self::assertStringContainsString('Zwierzęta', $kota->filter('.inbox-chip-tag')->text());
+		self::assertStringContainsString('Brakuje tagu', $kota->filter('.inbox-note')->text());
+		self::assertStringContainsString('Opis v1.', $kota->filter('.inbox-description')->first()->text());
+		$march = $crawler->filter('[data-import-tile]')->reduce(fn($node) => $node->attr('data-name') === self::STORED_GB);
+		self::assertStringContainsString('a different holiday', $march->filter('.inbox-conflict')->text());
+		self::assertStringContainsString('country_conflict', (string)$crawler->filter('[data-import-row]')->last()->attr('data-status'));
+
+		$form = $this->client->request('GET', $kota->filter('[data-import-add]')->attr('href'));
+		self::assertResponseIsSuccessful();
+		self::assertSame('PL', $form->filter('#meta-country option[selected]')->attr('value'));
+		$tagId = $this->entityManager->getRepository(Category::class)->findOneBy(['slug' => 'animals'])->id;
+		self::assertSame([$tagId], json_decode((string)$form->filter('[data-selected]')->attr('data-selected'), true));
+		self::assertSame('Opis v1.', $form->filter('#source-description')->text());
+		self::assertNotNull($form->filter('#source-ai-generated')->attr('checked'));
+		self::assertSame(self::SOURCE, $form->filter('#source-url')->attr('value'));
+		self::assertStringContainsString('dot', $form->filter('#source-url-unverified')->text());
 	}
 
 	/**
