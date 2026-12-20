@@ -2,17 +2,22 @@
 
 namespace App\Service\Import;
 
+use App\DTO\AgentProposal;
 use App\DTO\HolidayCandidate;
 use App\DTO\ImportResult;
 use App\DTO\ImportTile;
 use App\DTO\ParsedHoliday;
+use App\DTO\ProposalDescription;
 use App\DTO\SubmissionResult;
 use App\Entity\AdminUser;
 use App\Entity\AgentAccount;
+use App\Entity\Country;
 use App\Entity\HolidayBlacklistEntry;
 use App\Entity\HolidayImportCandidate;
+use App\Entity\HolidayImportDescription;
 use App\Entity\HolidayImportSubmission;
 use App\Enum\BlacklistReason;
+use App\Enum\ConflictResolution;
 use App\Enum\HolidayDiffStatus;
 use App\Enum\ImportCandidateStatus;
 use App\Enum\SubmissionFate;
@@ -97,7 +102,7 @@ class HolidayImportService
 				continue;
 			}
 
-			$tile = self::bestMatch($tokens, $tiles);
+			$tile = self::oldestMatch($tokens, $tiles);
 			if ($tile === null) {
 				$tile = new HolidayImportCandidate($parsed->name, new DateTimeImmutable());
 				$this->entityManager->persist($tile);
@@ -149,29 +154,90 @@ class HolidayImportService
 	 * One holiday from an agent: lands on a tile exactly as a pasted line would, except that the date
 	 * counts once per agent and tile - agents read the same blogs, so the same agent repeating itself
 	 * is not a second source.
+	 *
+	 * The matcher compares names only, so a name shared by holidays of different countries ("Dzień
+	 * Niepodległości") is put to the agent as a conflict whenever both sides name a country and they
+	 * differ - against a stored holiday, or against tiles that only carry other countries. The agent
+	 * answers by sending the proposal again with `same` or `distinct`; one answer covers the submission.
 	 */
-	public function submit(AgentAccount $agent, string $name, int $day, int $month, string $sourceUrl): SubmissionResult
+	public function submit(AgentAccount $agent, AgentProposal $proposal): SubmissionResult
 	{
+		$name = $proposal->name;
+		$day = $proposal->day;
+		$month = $proposal->month;
+		$country = $proposal->details->countryCode;
+		$answer = $proposal->conflictAnswer;
+
 		$candidates = $this->diffService->candidates();
 		$row = $this->diffService->diff([new ParsedHoliday(0, $name, $name, $day, $month)], $candidates)[0];
 		$now = new DateTimeImmutable();
+		$tokens = HolidayNameMatcher::tokens($name);
+		$matching = $this->matchingTiles($tokens);
+		$tileCountries = $this->tileCountries(array_map(fn(HolidayImportCandidate $tile) => $tile->id, $matching));
 
-		if ($row->status === HolidayDiffStatus::EXACT || $row->status === HolidayDiffStatus::FLOATING_MATCH) {
-			$this->record($agent, $name, $day, $month, $sourceUrl, SubmissionVerdict::EXISTS, null, $now);
-			return new SubmissionResult(SubmissionVerdict::EXISTS, $row->candidate?->name);
+		$stored = null;
+		if (in_array($row->status, [HolidayDiffStatus::EXACT, HolidayDiffStatus::FLOATING_MATCH, HolidayDiffStatus::DATE_MISMATCH], true)) {
+			$stored = $row->candidate;
 		}
 
-		$tokens = HolidayNameMatcher::tokens($name);
+		$distinctFrom = null;
+		$conflictWith = null;
+		$preferred = null;
+		if ($stored !== null && $country !== null && $stored->countryCode !== null && $stored->countryCode !== $country) {
+			// A tile already declared a different holiday from this one, for this country, takes the
+			// proposal without asking again - otherwise every agent would be asked the same question.
+			foreach ($matching as $tile) {
+				if ($tile->isDistinctFrom($stored->key()) && isset($tileCountries[$tile->id][$country])) {
+					$preferred = $tile;
+					break;
+				}
+			}
+			if ($preferred !== null) {
+				$distinctFrom = $stored->key();
+				$stored = null;
+			} elseif ($answer === null) {
+				$this->record($agent, $proposal, SubmissionVerdict::CONFLICT, null, $now, $stored->key());
+				return new SubmissionResult(SubmissionVerdict::CONFLICT, $stored->name, null, $this->storedConflict($stored));
+			} else {
+				$conflictWith = $stored->key();
+				if ($answer->resolution === ConflictResolution::DISTINCT) {
+					$distinctFrom = $stored->key();
+					$stored = null;
+				}
+			}
+		}
+
+		if ($stored !== null && $row->status !== HolidayDiffStatus::DATE_MISMATCH) {
+			$this->record($agent, $proposal, SubmissionVerdict::EXISTS, null, $now, $conflictWith);
+			return new SubmissionResult(SubmissionVerdict::EXISTS, $stored->name);
+		}
+
 		if (self::bestMatch($tokens, $this->blacklistWithTokens()) !== null) {
-			$this->record($agent, $name, $day, $month, $sourceUrl, SubmissionVerdict::REJECTED, null, $now);
+			$this->record($agent, $proposal, SubmissionVerdict::REJECTED, null, $now, $conflictWith);
 			return new SubmissionResult(SubmissionVerdict::REJECTED);
 		}
 
-		$tiles = [];
-		foreach ($this->entityManager->getRepository(HolidayImportCandidate::class)->findAll() as $tile) {
-			$tiles[] = ['item' => $tile, 'tokens' => HolidayNameMatcher::tokens($tile->name)];
+		$tile = $preferred;
+		if ($tile === null && $matching !== []) {
+			$tile = $this->routeAmongTiles($matching, $tileCountries, $country);
+			if ($tile === null) {
+				// Every tile of that name carries only other countries.
+				$best = $matching[0];
+				if ($answer === null) {
+					$this->record($agent, $proposal, SubmissionVerdict::CONFLICT, null, $now, 'tile:' . $best->id);
+					return new SubmissionResult(SubmissionVerdict::CONFLICT, $best->name, null, [
+						'with' => 'proposal',
+						'name' => $best->name,
+						'countries' => $this->countryViews(array_keys($tileCountries[$best->id] ?? [])),
+					]);
+				}
+				$conflictWith ??= 'tile:' . $best->id;
+				if ($answer->resolution === ConflictResolution::SAME) {
+					$tile = $best;
+				}
+			}
 		}
-		$tile = self::bestMatch($tokens, $tiles);
+
 		$verdict = SubmissionVerdict::JOINED;
 		if ($tile === null) {
 			$tile = new HolidayImportCandidate($name, $now);
@@ -179,16 +245,104 @@ class HolidayImportService
 			$this->entityManager->flush();
 			$verdict = SubmissionVerdict::CREATED;
 		}
+		if ($distinctFrom !== null) {
+			$tile->markDistinctFrom($distinctFrom);
+		}
 		if (!$this->hasContributedDate($agent, $tile, $day, $month)) {
 			$tile->addDate($day, $month);
 		}
-		$this->record($agent, $name, $day, $month, $sourceUrl, $verdict, $tile->id, $now);
+		$submission = $this->record($agent, $proposal, $verdict, $tile->id, $now, $conflictWith);
+
+		$current = $this->currentDescription($tile->id);
+		$description = $proposal->details->description;
+		if ($description !== null && $current === null) {
+			$current = new HolidayImportDescription($tile->id, 1, $agent, $submission->id, $description, $now);
+			$this->entityManager->persist($current);
+			$this->entityManager->flush();
+		}
 
 		$matchedName = null;
 		if ($verdict === SubmissionVerdict::JOINED) {
 			$matchedName = $tile->name;
 		}
-		return new SubmissionResult($verdict, $matchedName);
+		// Shown only when someone else wrote it: that is when there is something to merge.
+		$shown = null;
+		if ($current !== null && $current->submissionId !== $submission->id) {
+			$shown = $current;
+		}
+		return new SubmissionResult($verdict, $matchedName, $submission->id, null, $shown);
+	}
+
+	/**
+	 * A merged description from an agent, accepted only on top of the version it merged.
+	 *
+	 * @throws DescriptionConflictException when the tile has moved on, carrying its current description
+	 * @throws InvalidArgumentException when the submission is not the agent's or its tile is gone
+	 */
+	public function mergeDescription(AgentAccount $agent, int $submissionId, int $baseVersion, ProposalDescription $description): HolidayImportDescription
+	{
+		$submission = $this->entityManager->getRepository(HolidayImportSubmission::class)->find($submissionId);
+		if ($submission === null || $submission->agent?->id !== $agent->id || $submission->candidateId === null) {
+			throw new InvalidArgumentException('No proposal of yours with that id reached a tile.');
+		}
+		$tile = $this->entityManager->getRepository(HolidayImportCandidate::class)->find($submission->candidateId);
+		if ($tile === null || $this->tile($tile)->status === ImportCandidateStatus::RESOLVED) {
+			throw new InvalidArgumentException('That holiday is no longer waiting for review.');
+		}
+		$current = $this->currentDescription($tile->id);
+		$currentVersion = 0;
+		if ($current !== null) {
+			$currentVersion = $current->version;
+		}
+		if ($baseVersion !== $currentVersion) {
+			throw new DescriptionConflictException($current);
+		}
+		$merged = new HolidayImportDescription($tile->id, $currentVersion + 1, $agent, null, $description, new DateTimeImmutable());
+		$this->entityManager->persist($merged);
+		$this->entityManager->flush();
+		return $merged;
+	}
+
+	public function currentDescription(int $candidateId): ?HolidayImportDescription
+	{
+		return $this->entityManager->getRepository(HolidayImportDescription::class)
+			->findOneBy(['candidateId' => $candidateId], ['version' => 'DESC']);
+	}
+
+	/**
+	 * @return list<HolidayImportDescription> every version, oldest first
+	 */
+	public function descriptionVersions(int $candidateId): array
+	{
+		return $this->entityManager->getRepository(HolidayImportDescription::class)
+			->findBy(['candidateId' => $candidateId], ['version' => 'ASC']);
+	}
+
+	/**
+	 * Country codes the submissions on each tile gave, with how many submissions gave each.
+	 *
+	 * @param list<int> $tileIds
+	 * @return array<int, array<string, int>> tile id => [code => count], most given first
+	 */
+	public function tileCountries(array $tileIds): array
+	{
+		if ($tileIds === []) {
+			return [];
+		}
+		$rows = $this->entityManager->createQuery(
+			'SELECT s.candidateId AS tile, s.countryCode AS code, COUNT(s.id) AS given
+			FROM ' . HolidayImportSubmission::class . ' s
+			WHERE s.candidateId IN (:ids) AND s.countryCode IS NOT NULL
+			GROUP BY s.candidateId, s.countryCode
+			ORDER BY given DESC, code ASC'
+		)
+			->setParameter('ids', $tileIds)
+			->getArrayResult();
+		$countries = [];
+		foreach ($rows as $row) {
+			$countries[(int)$row['tile']][(string)$row['code']] = (int)$row['given'];
+		}
+		return $countries;
 	}
 
 	/**
@@ -246,6 +400,10 @@ class HolidayImportService
 		/** @var list<HolidayImportSubmission> $orphans */
 		$orphans = [];
 		foreach ($submissions as $submission) {
+			if ($submission->verdict === SubmissionVerdict::CONFLICT) {
+				$fates[$submission->id] = SubmissionFate::CONFLICT;
+				continue;
+			}
 			$tile = null;
 			if ($submission->candidateId !== null) {
 				$tile = $tilesById[$submission->candidateId] ?? null;
@@ -443,6 +601,9 @@ class HolidayImportService
 		$primary = $tile->primaryDate();
 		$ranked = [];
 		foreach ($candidates as $candidate) {
+			if ($tile->isDistinctFrom($candidate->key())) {
+				continue;
+			}
 			$score = HolidayNameMatcher::scoreTokens($tokens, $candidate->tokens);
 			if ($score <= 0.0) {
 				continue;
@@ -527,17 +688,121 @@ class HolidayImportService
 
 	private function record(
 		AgentAccount      $agent,
-		string            $name,
-		int               $day,
-		int               $month,
-		string            $sourceUrl,
+		AgentProposal     $proposal,
 		SubmissionVerdict $verdict,
 		?int              $candidateId,
-		DateTimeImmutable $now
-	): void
+		DateTimeImmutable $now,
+		?string           $conflictWith
+	): HolidayImportSubmission
 	{
-		$this->entityManager->persist(new HolidayImportSubmission($agent, null, $name, $day, $month, $sourceUrl, $verdict, $candidateId, $now));
+		$submission = new HolidayImportSubmission(
+			$agent,
+			null,
+			$proposal->name,
+			$proposal->day,
+			$proposal->month,
+			$proposal->sourceUrl,
+			$verdict,
+			$candidateId,
+			$now
+		);
+		$submission->attachDetails($proposal->details);
+		$answer = null;
+		if ($verdict !== SubmissionVerdict::CONFLICT) {
+			$answer = $proposal->conflictAnswer;
+		}
+		$submission->attachConflict($answer, $conflictWith);
+		$this->entityManager->persist($submission);
 		$this->entityManager->flush();
+		return $submission;
+	}
+
+	/**
+	 * Tiles whose name the matcher considers the same, best match first; on a tie the older tile first,
+	 * so a name shared by two tiles lands on the original.
+	 *
+	 * @param string[] $tokens
+	 * @return list<HolidayImportCandidate>
+	 */
+	private function matchingTiles(array $tokens): array
+	{
+		$scored = [];
+		foreach ($this->entityManager->getRepository(HolidayImportCandidate::class)->findAll() as $tile) {
+			$score = HolidayNameMatcher::scoreTokens($tokens, HolidayNameMatcher::tokens($tile->name));
+			if ($score >= HolidayNameMatcher::MATCH_THRESHOLD) {
+				$scored[] = ['tile' => $tile, 'score' => $score];
+			}
+		}
+		usort($scored, function (array $left, array $right): int {
+			if ($left['score'] !== $right['score']) {
+				return $right['score'] <=> $left['score'];
+			}
+			return [$left['tile']->createdAt, $left['tile']->id] <=> [$right['tile']->createdAt, $right['tile']->id];
+		});
+		return array_map(fn(array $entry) => $entry['tile'], $scored);
+	}
+
+	/**
+	 * Which of the tiles sharing the name takes a proposal: without a country the oldest one; with a
+	 * country the one that already carries it, else one that carries no country at all. Null when every
+	 * one carries only other countries - a conflict for the agent to answer.
+	 *
+	 * @param list<HolidayImportCandidate> $matching
+	 * @param array<int, array<string, int>> $tileCountries
+	 */
+	private function routeAmongTiles(array $matching, array $tileCountries, ?string $country): ?HolidayImportCandidate
+	{
+		if ($country === null) {
+			$oldest = $matching;
+			usort($oldest, fn(HolidayImportCandidate $left, HolidayImportCandidate $right) => [$left->createdAt, $left->id] <=> [$right->createdAt, $right->id]);
+			return $oldest[0];
+		}
+		foreach ($matching as $tile) {
+			if (isset($tileCountries[$tile->id][$country])) {
+				return $tile;
+			}
+		}
+		foreach ($matching as $tile) {
+			if (($tileCountries[$tile->id] ?? []) === []) {
+				return $tile;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * @return array<string, mixed>
+	 */
+	private function storedConflict(HolidayCandidate $stored): array
+	{
+		$conflict = [
+			'with' => 'holiday',
+			'kind' => $stored->kind,
+			'id' => $stored->metadataId,
+			'name' => $stored->name,
+		];
+		if ($stored->kind === 'fixed') {
+			$conflict['day'] = $stored->day;
+			$conflict['month'] = $stored->month;
+		}
+		$conflict['countries'] = $this->countryViews([(string)$stored->countryCode]);
+		return $conflict;
+	}
+
+	/**
+	 * @param list<string> $codes
+	 * @return list<array{code: string, name: string}>
+	 */
+	private function countryViews(array $codes): array
+	{
+		if ($codes === []) {
+			return [];
+		}
+		$names = [];
+		foreach ($this->entityManager->getRepository(Country::class)->findBy(['isoCode' => $codes]) as $country) {
+			$names[$country->isoCode] = $country->englishName;
+		}
+		return array_map(fn(string $code) => ['code' => $code, 'name' => $names[$code] ?? $code], $codes);
 	}
 
 	/**
@@ -572,6 +837,47 @@ class HolidayImportService
 			}
 		}
 		return $best;
+	}
+
+	/**
+	 * The oldest tile the matcher considers the same: a paste carries no country, so when an agent split
+	 * one name into tiles of different countries, the original takes the pasted line.
+	 *
+	 * @param string[] $tokens
+	 * @param list<array{item: HolidayImportCandidate, tokens: string[]}> $tiles
+	 */
+	private static function oldestMatch(array $tokens, array $tiles): ?HolidayImportCandidate
+	{
+		$oldest = null;
+		foreach ($tiles as $entry) {
+			if (HolidayNameMatcher::scoreTokens($tokens, $entry['tokens']) < HolidayNameMatcher::MATCH_THRESHOLD) {
+				continue;
+			}
+			$tile = $entry['item'];
+			if ($oldest === null || self::isOlder($tile, $oldest)) {
+				$oldest = $tile;
+			}
+		}
+		return $oldest;
+	}
+
+	/**
+	 * A tile created during this paste has no id yet; it is newer than any stored one.
+	 */
+	private static function isOlder(HolidayImportCandidate $tile, HolidayImportCandidate $than): bool
+	{
+		if ($tile->createdAt != $than->createdAt) {
+			return $tile->createdAt < $than->createdAt;
+		}
+		return self::idOrLast($tile) < self::idOrLast($than);
+	}
+
+	private static function idOrLast(HolidayImportCandidate $tile): int
+	{
+		if (isset($tile->id)) {
+			return $tile->id;
+		}
+		return PHP_INT_MAX;
 	}
 
 	/**

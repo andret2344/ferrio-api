@@ -60,6 +60,16 @@ class HolidayImportCandidate
 	#[ORM\Column(type: 'datetimetz_immutable')]
 	private(set) DateTimeImmutable $createdAt;
 
+	/**
+	 * Stored holidays ("fixed:12", "floating:3") an agent declared this a different holiday from, when the
+	 * name matched but the country did not (Independence Day of Ukraine vs Poland's). Without it the tile
+	 * would resolve against that holiday and vanish.
+	 *
+	 * @var list<string>|null
+	 */
+	#[ORM\Column(type: 'json', nullable: true)]
+	private(set) ?array $distinctFrom = null;
+
 	public function __construct(string $name, DateTimeImmutable $createdAt)
 	{
 		$this->name = $name;
@@ -144,11 +154,26 @@ class HolidayImportCandidate
 
 	/**
 	 * Whether the tile carries a decision that would be lost if the row were pruned once resolved:
-	 * a remembered alias or an ignored date conflict must survive the next paste of the same source.
+	 * a remembered alias, an ignored date conflict or a "different holiday" answer must survive the next
+	 * paste of the same source.
 	 */
 	public function holdsDecision(): bool
 	{
-		return $this->isLinked() || $this->ignoredDatePairs !== [];
+		return $this->isLinked() || $this->ignoredDatePairs !== [] || $this->distinctFrom !== null;
+	}
+
+	public function markDistinctFrom(string $holidayKey): void
+	{
+		$keys = $this->distinctFrom ?? [];
+		if (!in_array($holidayKey, $keys, true)) {
+			$keys[] = $holidayKey;
+		}
+		$this->distinctFrom = $keys;
+	}
+
+	public function isDistinctFrom(string $holidayKey): bool
+	{
+		return in_array($holidayKey, $this->distinctFrom ?? [], true);
 	}
 
 	/**

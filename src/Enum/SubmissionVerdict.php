@@ -19,4 +19,10 @@ enum SubmissionVerdict: string
 
 	/** The name was rejected before, onto the blacklist. No tile was touched. */
 	case REJECTED = 'rejected';
+
+	/**
+	 * The name matched a holiday - stored or proposed - of another country. No tile was touched: the
+	 * agent is asked whether it is the same holiday and answers by sending the proposal again.
+	 */
+	case CONFLICT = 'conflict';
 }

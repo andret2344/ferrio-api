@@ -11,6 +11,8 @@ paths:
   - "src/EventListener/AgentErrorListener.php"
   - "docs/agent-instructions.md"
   - "src/Service/Agent/**"
+  - "config/prompts/description_*.txt"
+  - "tests/Controller/AgentProposal*.php"
   - "src/Service/Import/HolidayImportService.php"
   - "templates/admin/import/**"
   - "tests/Security/AgentIsolationTest.php"
@@ -19,8 +21,11 @@ paths:
 # Agent proposals (`/agent/*`)
 
 AI agents (the first is OpenAI's Dot) propose **fixed** holidays for the import page through
-`POST /agent/proposals`; `GET /agent/proposals` lists the caller's own proposals. That is the whole
-surface: no description, no edit (resubmitting appends), no read access to tiles or other agents.
+`POST /agent/proposals`; `GET /agent/proposals` lists the caller's own proposals;
+`GET /agent/vocabulary` gives the countries, tag slugs, languages, algorithms and the description style
+(`config/prompts/description_style*.txt`, the part of the generator's prompt without its DATE/SOURCE
+output contract - the generator pulls it in with `{file:...}`); `POST /agent/proposals/{id}/description`
+merges a description. No edit otherwise (resubmitting appends), no read access to tiles or other agents.
 `docs/agent-instructions.md` is the text the user pastes into an agent: change it together with any
 change to the endpoints, verdicts, errors or limits.
 
@@ -47,8 +52,8 @@ prefilled into "Add": an agent naming a page is no proof.
 
 Rules the code relies on:
 - An agent's date counts on a tile once per agent and tile; agents copy the same blogs.
-- Verdicts: `created` (201), `joined`, `exists`, `rejected` (200); "rejected" never reveals the
-  blacklist comment.
+- Verdicts: `created` (201), `joined`, `exists`, `rejected`, `conflict` (200); "rejected" never reveals
+  the blacklist comment. Every answer that filed something carries the submission `id`.
 - Limits from the DB (`AgentQuota`), overridable per account: 30 accepted submissions (`created`,
   `joined`) per rolling 12 h -> 429 + `Retry-After`; `exists`/`rejected` cost the admin nothing and do
   not count. Backstop: `RUNAWAY_FACTOR` (10) x that limit of submissions of any verdict -> 429 +
@@ -56,3 +61,22 @@ Rules the code relies on:
   200 pending tiles -> 429 "queue full". No `symfony/rate-limiter`.
 - `AgentProposal` validates input as hostile: http(s) URL without credentials (a `javascript:` URL
   would become a live link in the panel), no `\p{C}` characters in the name, ints for day/month.
+  Optional: `country` and `tags` (must exist - `AgentVocabulary`, the same list the vocabulary
+  endpoint serves, else 422), `note` (500, one line), and `description_pl` + `name_en` +
+  `description_en` - all three or none, 4000 chars, line breaks the only control characters allowed.
+  Stored on the submission as given, no FK (a deleted tag or country never breaks the history).
+- **Country conflicts** replace a country-aware matcher (`HolidayNameMatcher` stays name-only): when
+  the name matches a stored holiday or only tiles of *other* countries, and both sides name a country,
+  the verdict is `conflict` (200, nothing filed, counts only toward the backstop) with what it
+  matched - a stored holiday in full, another proposal by name and countries only. The agent resends
+  with `conflict_resolution` `same` / `distinct` + `conflict_reason`. `distinct` from a stored holiday
+  is kept on the tile (`distinct_from`, also a decision `pruneResolved` keeps), and `rank()` skips that
+  holiday, or the tile would resolve against it and vanish. A tile already distinct from it for the
+  agent's country takes later proposals without asking. Among tiles sharing a name: with a country the
+  one carrying it, else one without countries; without a country (and every paste) the oldest. The
+  blacklist is checked after the conflict and cannot be answered away.
+- **Descriptions**: a tile has one merged description, the highest `HolidayImportDescription` version
+  (no FK to the tile, like submissions). The first submission bringing one makes version 1; later
+  ones keep theirs on the submission, and the response shows the current text and version (never its
+  author or sources) so the agent can merge: `base_version` must be the current one, else 409 with
+  the new current. Merges count toward the backstop.

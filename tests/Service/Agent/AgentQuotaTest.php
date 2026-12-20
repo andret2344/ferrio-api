@@ -2,6 +2,7 @@
 
 namespace App\Tests\Service\Agent;
 
+use App\DTO\AgentProposal;
 use App\Entity\AgentAccount;
 use App\Entity\FixedHoliday;
 use App\Entity\FixedHolidayMetadata;
@@ -139,12 +140,12 @@ class AgentQuotaTest extends KernelTestCase
 	{
 		$agent = $this->agent('dot');
 		$import = static::getContainer()->get(HolidayImportService::class);
-		$import->submit($agent, 'Dzień Kota', 17, 2, 'https://example.com/a');
-		$import->submit($agent, 'Dzień Psa', 1, 7, 'https://example.com/b');
+		$import->submit($agent, AgentProposal::fromPayload(['name' => 'Dzień Kota', 'day' => 17, 'month' => 2, 'source_url' => 'https://example.com/a']));
+		$import->submit($agent, AgentProposal::fromPayload(['name' => 'Dzień Psa', 'day' => 1, 'month' => 7, 'source_url' => 'https://example.com/b']));
 		// Joining its own tile again adds no second pending tile.
-		$import->submit($agent, 'Dzień Kota', 17, 2, 'https://example.com/c');
+		$import->submit($agent, AgentProposal::fromPayload(['name' => 'Dzień Kota', 'day' => 17, 'month' => 2, 'source_url' => 'https://example.com/c']));
 		// "exists" opens no tile at all.
-		$import->submit($agent, 'Dzień Liczby Pi', 14, 3, 'https://example.com/d');
+		$import->submit($agent, AgentProposal::fromPayload(['name' => 'Dzień Liczby Pi', 'day' => 14, 'month' => 3, 'source_url' => 'https://example.com/d']));
 		self::assertSame(2, $this->quota->pending($agent));
 
 		// The admin adds "Dzień Psa": its tile resolves and stops counting.

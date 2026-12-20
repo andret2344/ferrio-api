@@ -2,6 +2,7 @@
 
 namespace App\Tests\Service\Import;
 
+use App\DTO\AgentProposal;
 use App\Entity\AdminUser;
 use App\Entity\AgentAccount;
 use App\Entity\FixedHoliday;
@@ -72,14 +73,14 @@ class SubmissionFatesTest extends KernelTestCase
 
 	public function testAWaitingTileIsPending(): void
 	{
-		$this->import->submit($this->agent, 'Dzień Kota', 17, 2, 'https://example.com');
+		$this->import->submit($this->agent, AgentProposal::fromPayload(['name' => 'Dzień Kota', 'day' => 17, 'month' => 2, 'source_url' => 'https://example.com']));
 
 		self::assertSame([SubmissionFate::PENDING], array_values($this->fates()));
 	}
 
 	public function testATileResolvedInPlaceIsAdded(): void
 	{
-		$this->import->submit($this->agent, 'Dzień Kota', 17, 2, 'https://example.com');
+		$this->import->submit($this->agent, AgentProposal::fromPayload(['name' => 'Dzień Kota', 'day' => 17, 'month' => 2, 'source_url' => 'https://example.com']));
 		$this->store('Dzień Kota', 17, 2);
 
 		self::assertSame([SubmissionFate::ADDED], array_values($this->fates()));
@@ -87,7 +88,7 @@ class SubmissionFatesTest extends KernelTestCase
 
 	public function testAStoredHolidayIsAddedEvenAfterItsTileIsPruned(): void
 	{
-		$this->import->submit($this->agent, 'Dzień Kota', 17, 2, 'https://example.com');
+		$this->import->submit($this->agent, AgentProposal::fromPayload(['name' => 'Dzień Kota', 'day' => 17, 'month' => 2, 'source_url' => 'https://example.com']));
 		$this->store('Dzień Kota', 17, 2);
 		// The next paste prunes resolved tiles; the submission must outlive its tile.
 		$this->import->import('3 kwietnia - Dzień Psa', $this->admin);
@@ -98,7 +99,7 @@ class SubmissionFatesTest extends KernelTestCase
 
 	public function testARejectedTileIsRejected(): void
 	{
-		$this->import->submit($this->agent, 'Dzień Kota', 17, 2, 'https://example.com');
+		$this->import->submit($this->agent, AgentProposal::fromPayload(['name' => 'Dzień Kota', 'day' => 17, 'month' => 2, 'source_url' => 'https://example.com']));
 		$this->import->reject($this->tile('Dzień Kota'), BlacklistReason::INVENTED, null);
 
 		self::assertSame([SubmissionFate::REJECTED], array_values($this->fates()));
@@ -106,7 +107,7 @@ class SubmissionFatesTest extends KernelTestCase
 
 	public function testARemovedTileIsRemoved(): void
 	{
-		$this->import->submit($this->agent, 'Dzień Kota', 17, 2, 'https://example.com');
+		$this->import->submit($this->agent, AgentProposal::fromPayload(['name' => 'Dzień Kota', 'day' => 17, 'month' => 2, 'source_url' => 'https://example.com']));
 		$this->import->remove($this->tile('Dzień Kota'));
 
 		self::assertSame([SubmissionFate::REMOVED], array_values($this->fates()));
@@ -114,7 +115,7 @@ class SubmissionFatesTest extends KernelTestCase
 
 	public function testAnAlreadyStoredHolidayIsAddedWithoutATile(): void
 	{
-		$result = $this->import->submit($this->agent, 'Dzień Liczby Pi', 14, 3, 'https://example.com');
+		$result = $this->import->submit($this->agent, AgentProposal::fromPayload(['name' => 'Dzień Liczby Pi', 'day' => 14, 'month' => 3, 'source_url' => 'https://example.com']));
 
 		self::assertSame(SubmissionVerdict::EXISTS, $result->verdict);
 		self::assertSame([], $this->tileNames());

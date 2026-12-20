@@ -100,9 +100,10 @@ class HolidayDiffService
 		$candidates = [];
 		$fixed = $this->entityManager
 			->createQuery(
-				'SELECT m.id AS id, m.day AS day, m.month AS month, h.name AS name
+				'SELECT m.id AS id, m.day AS day, m.month AS month, h.name AS name, c.isoCode AS country
 				FROM ' . FixedHoliday::class . ' h
 				JOIN h.metadata m
+				LEFT JOIN m.country c
 				WHERE h.language = :language'
 			)
 			->setParameter('language', Language::DEFAULT_CODE)
@@ -114,15 +115,17 @@ class HolidayDiffService
 				$row['name'],
 				HolidayNameMatcher::tokens($row['name']),
 				(int)$row['day'],
-				(int)$row['month']
+				(int)$row['month'],
+				$row['country']
 			);
 		}
 
 		$floating = $this->entityManager
 			->createQuery(
-				'SELECT m.id AS id, h.name AS name
+				'SELECT m.id AS id, h.name AS name, c.isoCode AS country
 				FROM ' . FloatingHoliday::class . ' h
 				JOIN h.metadata m
+				LEFT JOIN m.country c
 				WHERE h.language = :language'
 			)
 			->setParameter('language', Language::DEFAULT_CODE)
@@ -132,7 +135,10 @@ class HolidayDiffService
 				(int)$row['id'],
 				'floating',
 				$row['name'],
-				HolidayNameMatcher::tokens($row['name'])
+				HolidayNameMatcher::tokens($row['name']),
+				null,
+				null,
+				$row['country']
 			);
 		}
 

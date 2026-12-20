@@ -320,6 +320,14 @@ class GenerateDescriptionController extends AbstractController
 			throw new RuntimeException(sprintf('Prompt template not found: %s', $path));
 		}
 
+		// "{file:description_style_pl}" pulls in a shared prompt file: the style rules are also served to
+		// agents (GET /agent/vocabulary), which must not get the generator's DATE/SOURCE output contract.
+		$template = (string)preg_replace_callback(
+			'/\{file:([a-z_]+)\}/',
+			fn(array $match) => rtrim($this->loadPrompt($match[1], [])),
+			$template
+		);
+
 		return strtr($template, $vars);
 	}
 }

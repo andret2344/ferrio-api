@@ -19,4 +19,7 @@ enum SubmissionFate: string
 
 	/** The tile was dropped without a decision; the holiday is neither stored nor rejected. */
 	case REMOVED = 'removed';
+
+	/** A country conflict question; nothing was filed. The answer, if any, is a submission of its own. */
+	case CONFLICT = 'conflict';
 }
