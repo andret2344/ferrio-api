@@ -9,6 +9,7 @@
          data-remove-url='{{ path('admin_import_remove', {id: tile.id}) }}'
          data-reject-url='{{ path('admin_import_reject', {id: tile.id}) }}'
          data-ignore-url='{{ path('admin_import_ignore', {id: tile.id}) }}'
+         data-distinct-url='{{ path('admin_import_distinct', {id: tile.id}) }}'
          data-link-url='{{ path('admin_import_link', {id: tile.id}) }}'
          data-verify-url='{{ path('admin_import_verify', {id: tile.id}) }}'
          data-show-url='{{ path('admin_import_show', {id: tile.id}) }}'>
@@ -226,6 +227,10 @@
 			<button type='button' class='btn btn-sm btn-outline-secondary' data-import-action='ignore'
 			        title='Keep the stored date. A date no source has given yet still shows up again.'>
 				Ignore
+			</button>
+			<button type='button' class='btn btn-sm btn-outline-light' data-import-action='distinct'
+			        title='Not that holiday - a different one with a similar name. The tile can then be added on its own.'>
+				Different holiday
 			</button>
 		{% else %}
 			<div class='btn-group' role='group' aria-label='Add as'>

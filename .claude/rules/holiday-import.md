@@ -91,7 +91,9 @@ below 900 px the list, then the detail. Keys: J/K move, A adds as fixed, R rejec
   that tile on return via `GET /admin/api/import/{id}`). A paste deletes resolved rows unless they hold a decision.
 - Decisions: "This is it" links an ambiguous tile to a stored holiday (`linked_kind` / `linked_metadata_id`, an
   alias remembered across pastes); "Ignore" on a date conflict stores the *pair* `stored>source`
-  (`ignored_date_pairs`), so a third date or an edited stored date brings the tile back; "Remove" deletes the row
+  (`ignored_date_pairs`), so a third date or an edited stored date brings the tile back; "Different holiday" on a
+  date conflict adds the matched holiday to `distinct_from` (the same field an agent's `distinct` answer fills, and
+  it drops a link to that holiday), so the tile ranks without it and gets "Add"; "Remove" deletes the row
   (it returns on the next paste mentioning it); "Reject" moves it to `holiday_blacklist`
   (`HolidayBlacklistEntry`, `BlacklistReason`, comment required only for `other`). Blacklisted names are skipped
   on later pastes and reported in a collapsed "Skipped N previously rejected" list - never dropped silently.

@@ -147,6 +147,12 @@ class HolidayImportCandidate
 		$this->linkedMetadataId = $metadataId;
 	}
 
+	public function unlink(): void
+	{
+		$this->linkedKind = null;
+		$this->linkedMetadataId = null;
+	}
+
 	public function isLinked(): bool
 	{
 		return $this->linkedKind !== null && $this->linkedMetadataId !== null;

@@ -316,6 +316,9 @@ function initImportPage(page: HTMLElement): void {
             case 'ignore':
                 void runAction(inbox, tile, tile.dataset.ignoreUrl ?? '', token, {});
                 break;
+            case 'distinct':
+                void runAction(inbox, tile, tile.dataset.distinctUrl ?? '', token, {});
+                break;
             case 'link':
                 void runAction(inbox, tile, tile.dataset.linkUrl ?? '', token, {
                     kind: button?.dataset.kind ?? '',

@@ -188,6 +188,25 @@ class AdminImportController extends AbstractController
 		return $this->json($this->rendered($candidate));
 	}
 
+	#[Route('/api/import/{id<\d+>}/distinct', name: '_distinct', methods: ['POST'])]
+	public function distinct(int $id, Request $request): JsonResponse
+	{
+		$data = $this->payload($request);
+		if ($data === null) {
+			return $this->json(['error' => 'Invalid CSRF token.'], 403);
+		}
+		$candidate = $this->candidate($id);
+		if ($candidate === null) {
+			return $this->json(['error' => 'Tile not found.'], 404);
+		}
+		try {
+			$this->importService->markDistinct($candidate);
+		} catch (InvalidArgumentException $exception) {
+			return $this->json(['error' => $exception->getMessage()], 400);
+		}
+		return $this->json($this->rendered($candidate));
+	}
+
 	#[Route('/api/import/{id<\d+>}/link', name: '_link', methods: ['POST'])]
 	public function link(int $id, Request $request): JsonResponse
 	{

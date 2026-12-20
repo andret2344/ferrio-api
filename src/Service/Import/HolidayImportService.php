@@ -633,6 +633,25 @@ class HolidayImportService
 	}
 
 	/**
+	 * Records "this tile is a different holiday from the stored one its name matched" - the panel's
+	 * counterpart of an agent's `distinct` answer. The tile then ranks without that holiday, so it can
+	 * be added as a holiday of its own; a link to it is dropped, or the link would keep matching it.
+	 */
+	public function markDistinct(HolidayImportCandidate $candidate): void
+	{
+		$tile = $this->tile($candidate);
+		if ($tile->status !== ImportCandidateStatus::DATE_MISMATCH || $tile->match === null) {
+			throw new InvalidArgumentException('This tile has no date conflict to resolve.');
+		}
+		$key = $tile->match->key();
+		if ($candidate->isLinked() && self::key((string)$candidate->linkedKind, (int)$candidate->linkedMetadataId) === $key) {
+			$candidate->unlink();
+		}
+		$candidate->markDistinctFrom($key);
+		$this->entityManager->flush();
+	}
+
+	/**
 	 * Records "this pasted name is that stored holiday", for names the matcher only found close.
 	 */
 	public function link(HolidayImportCandidate $candidate, string $kind, int $metadataId): void

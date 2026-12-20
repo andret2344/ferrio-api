@@ -177,6 +177,31 @@ class AdminImportControllerTest extends WebTestCase
 		self::assertNull($this->json()['html']);
 	}
 
+	public function testDifferentHolidayTurnsTheDateConflictIntoATileToAdd(): void
+	{
+		$tile = $this->tileFor('5 marca - Dzień Pierwszy Marca');
+
+		$this->postJson(sprintf('/admin/api/import/%d/distinct', $tile), []);
+
+		$this->assertResponseIsSuccessful();
+		$html = (string)$this->json()['html'];
+		self::assertStringNotContainsString('Date conflict', $html);
+		self::assertStringContainsString('data-import-add', $html);
+		$this->entityManager()->clear();
+		$candidate = $this->entityManager()->find(HolidayImportCandidate::class, $tile);
+		self::assertNotNull($candidate);
+		self::assertNotEmpty($candidate->distinctFrom);
+	}
+
+	public function testDifferentHolidayNeedsADateConflict(): void
+	{
+		$tile = $this->tileFor('3 kwietnia - Dzień Kota');
+
+		$this->postJson(sprintf('/admin/api/import/%d/distinct', $tile), []);
+
+		$this->assertResponseStatusCodeSame(400);
+	}
+
 	public function testVerifyStoresAndRendersTheVerdict(): void
 	{
 		$tile = $this->tileFor('3 kwietnia - Dzień Kota');
