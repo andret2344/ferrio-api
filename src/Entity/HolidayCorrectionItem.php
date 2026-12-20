@@ -34,7 +34,8 @@ class HolidayCorrectionItem
 	#[ORM\Column(length: 31, nullable: true)]
 	private(set) ?string $languageCode;
 
-	#[ORM\Column(type: 'json', nullable: true)]
+	/** BEFORE is a reserved word in MySQL: the backticks make Doctrine quote the column. */
+	#[ORM\Column(name: '`before`', type: 'json', nullable: true)]
 	private(set) mixed $before;
 
 	#[ORM\Column(type: 'json', nullable: true)]

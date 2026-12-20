@@ -42,6 +42,17 @@
 		<div class='manage-content'>
 			<div id='toast-container' class='toast-container position-fixed bottom-0 end-0 p-3'></div>
 
+			{% if correctionsWaiting is defined and correctionsWaiting > 0 %}
+				<div class='alert alert-warning d-flex align-items-center gap-2' role='status'>
+					<i class='bi bi-pencil-square'></i>
+					<span>
+						{{ correctionsWaiting == 1 ? 'An agent correction of this holiday waits' : correctionsWaiting ~ ' agent corrections of this holiday wait' }}
+						for your decision.
+					</span>
+					<a class='alert-link ms-auto' href='{{ path('admin_corrections') }}'>Open Corrections</a>
+				</div>
+			{% endif %}
+
 			<div class='holiday-detail-grid'>
 				<section class='holiday-detail-panel'>
 					<header class='holiday-detail-panel-header'>

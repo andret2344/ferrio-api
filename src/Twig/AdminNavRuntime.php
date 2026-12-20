@@ -5,6 +5,7 @@ namespace App\Twig;
 use App\Entity\Language;
 use App\Service\AdminMetricsService;
 use App\Service\BanService;
+use App\Service\Correction\CorrectionService;
 use Twig\Extension\RuntimeExtensionInterface;
 
 class AdminNavRuntime implements RuntimeExtensionInterface
@@ -14,6 +15,7 @@ class AdminNavRuntime implements RuntimeExtensionInterface
 	public function __construct(
 		private readonly AdminMetricsService $metrics,
 		private readonly BanService          $banService,
+		private readonly CorrectionService   $corrections,
 	)
 	{
 	}
@@ -43,6 +45,7 @@ class AdminNavRuntime implements RuntimeExtensionInterface
 			'fixedMissing' => $fixedMissing,
 			'floatingMissing' => $floatingMissing,
 			'bannedCount' => $this->banService->count(),
+			'correctionsWaiting' => count($this->corrections->waiting()),
 		];
 	}
 }

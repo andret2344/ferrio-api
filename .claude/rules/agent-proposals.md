@@ -5,7 +5,7 @@ paths:
   - "src/Controller/AdminImportController.php"
   - "src/Command/Agent/**"
   - "src/DTO/AgentProposal.php"
-    - "src/Entity/AgentAccount.php"
+  - "src/Entity/AgentAccount.php"
   - "src/Entity/AgentAccountEvent.php"
   - "src/Controller/AdminAgentController.php"
   - "templates/admin/agents/**"

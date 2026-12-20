@@ -1,0 +1,151 @@
+{#- One agent correction: header, reason, source, a row per change with its decision, and the actions
+    for what is still pending. `card` comes from AdminCorrectionController::card(). -#}
+{% set correction = card.correction %}
+{% set agentName = correction.agent.name %}
+{% set heads = {
+	pending: ['Now', 'Proposed'],
+	accepted: ['Before', 'Accepted'],
+	rejected: ['Before', 'Proposed'],
+	replaced: ['Then', 'Proposed'],
+	holiday_deleted: ['Then', 'Proposed'],
+} %}
+<article class='corr-card corr-status-{{ card.status.value }}' data-correction='{{ correction.id }}'
+         data-correction-name='{{ correction.holidayName }}'>
+	<header class='corr-head'>
+		<span class='holiday-kind holiday-kind-{{ correction.kind }}'>{{ correction.kind }}</span>
+		<h3>
+			{% if card.exists %}
+				<a class='no-a' href='{{ path('admin_holiday_detail', {kind: correction.kind, id: correction.metadataId}) }}'>{{ correction.holidayName }}</a>
+			{% else %}
+				{{ correction.holidayName }}
+			{% endif %}
+		</h3>
+		<span class='text-muted small'>{{ card.subtitle }}</span>
+		<span class='import-contributor import-contributor-agent'><i class='bi bi-robot'></i>{{ agentName }}</span>
+		{% if card.status.value != 'waiting' %}
+			<span class='corr-pill corr-pill-{{ card.status.value }}'>{{ card.status.label }}</span>
+		{% endif %}
+		<span class='text-muted small ms-auto'>{{ local_time(correction.createdAt, 'relative') }}</span>
+	</header>
+
+	{% for old in card.replaces %}
+		<div class='corr-note'>
+			<i class='bi bi-arrow-repeat me-1'></i>Replaces {{ agentName }}'s earlier correction of this holiday from
+			{{ local_time(old.correction.createdAt, 'relative') }} -
+			<a href='{{ path('admin_corrections', {correction: old.correction.id}) }}'>see it</a>.
+			{% if old.kept_accepted > 0 %}
+				{{ old.kept_accepted == 1 ? 'The change you had already accepted there stays accepted.' : 'The changes you had already accepted there stay accepted.' }}
+			{% endif %}
+		</div>
+	{% endfor %}
+	{% if card.replaced_by %}
+		<div class='corr-note'>
+			<i class='bi bi-arrow-repeat me-1'></i>Replaced by {{ agentName }}'s correction from
+			{{ local_time(card.replaced_by.createdAt, 'relative') }}
+			{%- if card.replaced_waiting > 0 %} while {{ card.replaced_waiting }} {{ card.replaced_waiting == 1 ? 'change was' : 'changes were' }} still waiting{% endif %} -
+			<a href='{{ path('admin_corrections', {correction: card.replaced_by.id}) }}'>see the new one</a>.
+		</div>
+	{% endif %}
+
+	<div class='corr-reason'>{{ correction.reason }}</div>
+	<div class='small mt-1'>
+		<span class='text-muted'>Source:</span>
+		<a href='{{ correction.sourceUrl }}' target='_blank' rel='noopener noreferrer nofollow'>{{ correction.sourceUrl }}</a>
+	</div>
+
+	{% if card.is_delete %}
+		{% set row = card.items[0] %}
+		<div class='corr-item'>
+			<i class='bi bi-trash3 corr-delete-icon'></i>
+			<div class='corr-field corr-field-delete'>Delete</div>
+			<div class='text-muted small'>
+				The agent proposes deleting the whole holiday with all its translations.
+				{% if row.status.value == 'pending' %}Deleting asks for confirmation; it cannot be undone.{% endif %}
+			</div>
+			{% if row.status.value != 'pending' %}
+				{% include 'admin/corrections/_decision.html.twig' %}
+			{% endif %}
+		</div>
+		{% if row.status.value == 'pending' %}
+			<div class='corr-bulk'>
+				<button type='button' class='btn btn-sm btn-danger' data-correction-delete='{{ row.item.id }}'>
+					<i class='bi bi-trash3 me-1'></i>Delete holiday
+				</button>
+				<a class='btn btn-sm btn-outline-light' href='{{ path('admin_holiday_detail', {kind: correction.kind, id: correction.metadataId}) }}'>Open holiday</a>
+				<input class='form-control form-control-sm corr-reason-input' placeholder='Reject reason (optional)' maxlength='2000' data-reject-reason>
+				<button type='button' class='btn btn-sm btn-outline-danger' data-correction-reject='{{ row.item.id }}'>
+					<i class='bi bi-x-lg me-1'></i>Reject
+				</button>
+			</div>
+		{% endif %}
+	{% else %}
+		<div class='corr-items'>
+			{% for row in card.items %}
+				{% set item = row.item %}
+				{% set state = row.status.value %}
+				{% set pair = heads[state] %}
+				<div class='corr-item {{ state != 'pending' ? 'corr-item-decided' }}' data-correction-item='{{ item.id }}'>
+					{% if state == 'pending' and card.pending > 1 %}
+						<input type='checkbox' class='form-check-input mt-1' data-correction-select='{{ item.id }}' aria-label='Select this change'>
+					{% else %}
+						<span></span>
+					{% endif %}
+					<div class='corr-field'>
+						{{ item.field.label }}
+						{% if item.languageCode %}<small>{{ item.languageCode }}</small>{% endif %}
+					</div>
+					<div class='corr-body'>
+						{% if row.stale %}
+							<details class='corr-stale'>
+								<summary><i class='bi bi-exclamation-triangle me-1'></i>Changed since the agent saw it - the diff is against the value as it is now</summary>
+								<div class='text-muted small mt-1'>The agent saw: {{ row.before is same as('') ? '(nothing)' : row.before }}</div>
+							</details>
+						{% endif %}
+						{% set left = state == 'pending' ? row.now : row.before %}
+						<div class='corr-sbs' data-diff-left='{{ left }}' data-diff-right='{{ row.after }}'
+						     data-diff-heads='{{ pair|join('|') }}'>
+							<div class='corr-sbs-head'>{{ pair[0] }}</div>
+							<div class='corr-sbs-head'>{{ pair[1] }}</div>
+							<div class='corr-sbs-line corr-del'><span>{{ left is same as('') ? '(nothing)' : left }}</span></div>
+							<div class='corr-sbs-line corr-add'><span>{{ row.after }}</span></div>
+						</div>
+						{% if row.resolves %}
+							<div class='text-muted small mt-1'>Gives {{ row.resolves }}</div>
+						{% endif %}
+					</div>
+					{% if state == 'pending' %}
+						<div class='corr-act'>
+							<button type='button' class='btn btn-xs btn-outline-success' data-correction-accept='{{ item.id }}' title='Accept this change'>
+								<i class='bi bi-check2'></i> Accept
+							</button>
+							<button type='button' class='btn btn-xs btn-outline-danger' data-correction-reject='{{ item.id }}' title='Reject this change'>
+								<i class='bi bi-x-lg'></i> Reject
+							</button>
+						</div>
+					{% else %}
+						{% include 'admin/corrections/_decision.html.twig' %}
+					{% endif %}
+				</div>
+			{% endfor %}
+		</div>
+
+		{% if card.pending > 1 %}
+			<div class='corr-bulk'>
+				<span class='text-muted small' data-correction-selection>{{ card.pending }} waiting · 0 selected</span>
+				<div class='btn-group' role='group' aria-label='Accept'>
+					<button type='button' class='btn btn-sm btn-success' data-correction-bulk='accept-all'><i class='bi bi-check2-all me-1'></i>Accept all</button>
+					<button type='button' class='btn btn-sm btn-outline-success' data-correction-bulk='accept-selected' disabled><i class='bi bi-check2 me-1'></i>Accept selected</button>
+				</div>
+				<div class='btn-group' role='group' aria-label='Reject'>
+					<button type='button' class='btn btn-sm btn-danger' data-correction-bulk='reject-all'><i class='bi bi-x-octagon me-1'></i>Reject all</button>
+					<button type='button' class='btn btn-sm btn-outline-danger' data-correction-bulk='reject-selected' disabled><i class='bi bi-x-lg me-1'></i>Reject selected</button>
+				</div>
+				<input class='form-control form-control-sm corr-reason-input' placeholder='Reject reason (optional)' maxlength='2000' data-reject-reason>
+			</div>
+		{% elseif card.pending == 1 %}
+			<div class='corr-bulk'>
+				<input class='form-control form-control-sm corr-reason-input' placeholder='Reject reason (optional)' maxlength='2000' data-reject-reason>
+			</div>
+		{% endif %}
+	{% endif %}
+</article>

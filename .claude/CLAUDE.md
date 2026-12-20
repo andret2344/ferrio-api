@@ -44,10 +44,10 @@ php bin/console app:user:password [user]
 # Compare a pasted holiday list against the stored Polish holidays (read-only report)
 php bin/console app:holiday:diff [file] [--all] [--json]
 
-# AI agent accounts for /agent/proposals (token printed once; also in the panel under People → Agents)
-php bin/console app:agent:create <name> [--submissions=N] [--pending=N]
+# AI agent accounts for /agent/proposals and /agent/corrections (token printed once; also in the panel under People → Agents)
+php bin/console app:agent:create <name> [--submissions=N] [--pending=N] [--corrections=N] [--corrections-pending=N]
 php bin/console app:agent:rotate|disable|enable <name>
-php bin/console app:agent:limits <name> [--submissions=N|default] [--pending=N|default]
+php bin/console app:agent:limits <name> [--submissions=N|default] [--pending=N|default] [--corrections=N|default] [--corrections-pending=N|default]
 
 # Clear cache
 php bin/console cache:clear
@@ -94,6 +94,7 @@ Breaking one of these is a bug, whatever the tests say:
 - `Country::normalizeCode` - ISO country code normalization.
 - `HolidayImportService` - import tiles and their computed status; `AgentQuota` - agent limits;
   `AgentAccountManager` - every change to an agent account, with its history.
+- `CorrectionService` - every agent correction and its accept/reject; `HolidayRemover` - deleting a holiday.
 - `FirebaseUserLookup` - Firebase UID to name/e-mail/avatar; `BanService::getBanInfo` - who may report and vote.
 - `AdminNavRuntime` - sidebar badge counts.
 
@@ -140,6 +141,7 @@ Rules in `.claude/rules/` load when their files are touched:
 - `holiday-detail.md` - holiday list and detail pages, AI generation, Source URL.
 - `holiday-import.md` - `app:holiday:diff` and the import page.
 - `agent-proposals.md` - `/agent/*`, agent accounts and limits.
+- `agent-corrections.md` - agent corrections of stored holidays and Inbox → Corrections.
 - `deploy.md` - Docker deploy and what it requires of code.
 - `testing.md` - test base classes, fixtures, the SQLite test database.
 - `typescript.md` - TypeScript conventions for `assets/`.

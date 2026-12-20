@@ -11,7 +11,7 @@
 	or route starts with 'admin_tags_' or route starts with 'admin_languages_' or route starts with 'admin_polls_' %}
 {% set reportsActive = route in ['admin_reports', 'admin_reports_index'] %}
 {% set reportType = app.request.attributes.get('type') %}
-{% set inboxActive = reportsActive or route in ['admin_import', 'admin_import_blacklist'] %}
+{% set inboxActive = reportsActive or route in ['admin_import', 'admin_import_blacklist', 'admin_corrections'] %}
 {% set peopleActive = route in ['admin_users_banned', 'admin_agents'] %}
 {# "Missing translations" is no longer a page of its own — it lives inside Holiday stats, and the
    per-language drill-down (admin_missing) belongs to that entry. #}
@@ -111,6 +111,17 @@
 			   title='New holidays - from agents and pasted lists'>
 				<i class='bi bi-calendar-plus sidebar-subitem-icon'></i>
 				<span class='sidebar-label'>New holidays</span>
+			</a>
+			<a href='{{ path('admin_corrections') }}'
+			   class='sidebar-subitem no-a {{ route == 'admin_corrections' ? 'sidebar-item-active' : '' }}'
+			   title='Corrections of stored holidays from agents{{ nav.correctionsWaiting > 0 ? ' (' ~ nav.correctionsWaiting ~ ' waiting)' : '' }}'>
+				<i class='bi bi-pencil-square sidebar-subitem-icon'></i>
+				<span class='sidebar-label'>Corrections</span>
+				{% if nav.correctionsWaiting > 0 %}
+					<span class='sidebar-badge sidebar-badge-warning'>{{ nav.correctionsWaiting }}</span>
+				{% else %}
+					<span class='sidebar-badge'>0</span>
+				{% endif %}
 			</a>
 			{% for entry in [
 				{type: 'fixed-suggestions', kind: 'fixed_suggestion', label: 'Fixed suggestions', icon: 'bi-lightbulb'},

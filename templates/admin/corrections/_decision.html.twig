@@ -1,0 +1,16 @@
+{#- The outcome of one decided (or never decided) change; `row` from AdminCorrectionController::card(). -#}
+{% set state = row.status.value %}
+{% set labels = {accepted: 'Accepted', rejected: 'Rejected', replaced: 'Replaced', holiday_deleted: 'Holiday deleted'} %}
+<div class='corr-done'>
+	<span class='corr-pill corr-pill-{{ state }}'>{{ labels[state] }}</span>
+	<div class='text-muted mt-1'>
+		{% if row.item.decidedAt %}
+			{{ local_time(row.item.decidedAt, 'relative') }} · {{ row.item.decidedBy }}
+		{% else %}
+			never decided
+		{% endif %}
+	</div>
+	{% if row.item.rejectReason %}
+		<div class='corr-reject-reason' title='Shown to the agent'>{{ row.item.rejectReason }}</div>
+	{% endif %}
+</div>

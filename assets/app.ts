@@ -11,6 +11,7 @@ import './users';
 import './charts';
 import './holidayImport';
 import './agents';
+import './corrections';
 import './search';
 import './localTime';
 

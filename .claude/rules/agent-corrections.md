@@ -1,0 +1,55 @@
+---
+paths:
+  - "src/Controller/AgentCorrectionController.php"
+  - "src/Controller/AdminCorrectionController.php"
+  - "src/DTO/AgentCorrection.php"
+  - "src/DTO/ProposedChange.php"
+  - "src/DTO/AgentLimits.php"
+  - "src/Entity/HolidayCorrection*.php"
+  - "src/Enum/Correction*.php"
+  - "src/Service/Correction/**"
+  - "src/Service/HolidayRemover.php"
+  - "templates/admin/corrections/**"
+  - "assets/corrections.ts"
+  - "assets/textDiff.ts"
+  - "tests/Controller/*CorrectionControllerTest.php"
+---
+
+## Agent corrections of stored holidays
+
+Agents propose changes to holidays already stored; the admin decides each change in Inbox → Corrections.
+The agent side lives under the same `agent` firewall as proposals (`rules/agent-proposals.md`).
+
+Endpoints (`AgentCorrectionController`):
+- `GET /agent/holidays/{fixed|floating}/{id}` - the full state (`HolidayState::toArray`: date or algorithm
+  with args, country, tags, mature, every translation) plus the caller's waiting correction. No limit.
+- `POST /agent/corrections` - one change set for one holiday: `{kind, id, source_url, reason, changes}`,
+  `changes` from `AgentCorrection::CHANGE_KEYS` (names/descriptions/urls per language - a new language
+  needs a name in the same set -, date for fixed, algorithm + args for floating, country, tags, mature,
+  delete). `delete` must come alone. Verdicts: `created` / `replaced` (201), `noop` / `rejected` (200),
+  422 for bad input. Changes equal to the stored value, or rejected before for that holiday by any
+  agent, are dropped and listed in `dropped`.
+- `GET /agent/corrections` - the caller's corrections with per-change status, `stale`, reject reason.
+
+Data: `holiday_correction` (one change set, `metadata_id` without FK - the holiday may be deleted) and
+`holiday_correction_item` (one change: `before` = server snapshot at submit time, `after`, decision).
+`before` is a reserved word in MySQL: its mapping quotes it, and SQLite tests would not have caught it.
+Status of a change (`CorrectionItemStatus`) and of a correction (`CorrectionStatus::of`) are computed on
+read, never stored; `stale` = the stored value differs from `before`. A new correction from the same agent
+for the same holiday **replaces** the earlier one: its still-pending changes become `replaced`, decided
+ones keep their decision.
+
+`CorrectionService` is the only writer: `submit`, `accept` (applies the change; DELETE goes through
+`HolidayRemover`, the same remover the holiday page uses; an accepted description or a new translation
+row sets `aiGenerated`), `reject` (optional reason, shown to the agent). Nothing is applied without an
+admin's accept, and unselected changes stay pending - no implicit rejection.
+
+Limits (`AgentQuota`, overridable per account through `AgentLimits`): 60 filed corrections per rolling
+12 h, 300 waiting, `RUNAWAY_FACTOR` x the limit of any verdict as the backstop.
+
+Panel (`AdminCorrectionController`, `/admin/corrections`): filters status (default waiting, oldest
+first) / agent / field, `?correction=` shows one. Each card renders a side-by-side diff: the server puts
+both values in `data-diff-left/right`, `assets/textDiff.ts` aligns sentences and marks words. Decisions go
+to `POST /admin/corrections/{id}/decide` (`accept` / `reject` item ids, `reason`, `confirm_delete` for a
+delete), which answers the re-rendered card. The sidebar badge is `AdminNavRuntime`'s
+`correctionsWaiting`; the holiday page shows an alert while a correction of it waits.

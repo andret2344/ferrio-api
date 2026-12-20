@@ -17,6 +17,7 @@ use App\Enum\ReportKind;
 use App\Repository\FixedHolidayRepository;
 use App\Service\AdminMetricsService;
 use App\Service\BanService;
+use App\Service\Correction\CorrectionService;
 use App\Service\FirebaseUserLookup;
 use App\Service\Import\HolidayImportService;
 use BackedEnum;
@@ -192,7 +193,7 @@ class AdminController extends AbstractController
 	}
 
 	#[Route('/holiday/{kind<fixed|floating>}/{id<\d+>}', name: 'holiday_detail')]
-	public function holidayDetail(string $kind, int $id): Response
+	public function holidayDetail(string $kind, int $id, CorrectionService $corrections): Response
 	{
 		$metadataClass = $kind === 'fixed' ? FixedHolidayMetadata::class : FloatingHolidayMetadata::class;
 		$metadata = $this->entityManager->getRepository($metadataClass)
@@ -235,6 +236,7 @@ class AdminController extends AbstractController
 			'translations' => $translations,
 			'countryCode' => $metadata->country?->isoCode,
 			'mature' => $metadata->matureContent,
+			'correctionsWaiting' => $corrections->waitingFor($kind, $id),
 		];
 
 		if ($kind === 'fixed') {
