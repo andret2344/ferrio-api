@@ -120,13 +120,16 @@ class AdminAgentControllerTest extends WebTestCase
 		$this->postJson('/admin/agents/' . $id . '/disable', []);
 		self::assertResponseIsSuccessful();
 		$this->postJson('/admin/agents/' . $id . '/enable', []);
-		$this->postJson('/admin/agents/' . $id . '/limits', ['submissions' => '12', 'pending' => '40']);
-		$this->postJson('/admin/agents/' . $id . '/limits', ['submissions' => '12', 'pending' => '40']);
+		$limits = ['submissions' => '12', 'pending' => '40', 'corrections' => '7', 'corrections_pending' => ''];
+		$this->postJson('/admin/agents/' . $id . '/limits', $limits);
+		$this->postJson('/admin/agents/' . $id . '/limits', $limits);
 
 		$this->entityManager->clear();
 		$agent = $this->agent('dot');
 		self::assertFalse($agent->disabled);
 		self::assertSame(12, $agent->submissionLimit);
+		self::assertSame(7, $agent->correctionLimit);
+		self::assertNull($agent->correctionPendingLimit);
 		$actions = array_map(fn(AgentAccountEvent $event) => $event->action, $this->events());
 		// Newest first; the second, unchanged limits request records nothing.
 		self::assertSame([AgentAccountAction::LIMITS, AgentAccountAction::ENABLED, AgentAccountAction::DISABLED, AgentAccountAction::CREATED], $actions);

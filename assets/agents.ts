@@ -121,6 +121,8 @@ function initAgentsPage(page: HTMLElement): void {
         name: fieldValue(createForm, 'name'),
         submissions: fieldValue(createForm, 'submissions'),
         pending: fieldValue(createForm, 'pending'),
+        corrections: fieldValue(createForm, 'corrections'),
+        corrections_pending: fieldValue(createForm, 'corrections_pending'),
         password: fieldValue(createForm, 'password'),
     }), payload => showToken(payload.name ?? '', payload.token ?? ''));
 
@@ -133,6 +135,8 @@ function initAgentsPage(page: HTMLElement): void {
     bindForm(limitsForm, limits.instance, () => ({
         submissions: fieldValue(limitsForm, 'submissions'),
         pending: fieldValue(limitsForm, 'pending'),
+        corrections: fieldValue(limitsForm, 'corrections'),
+        corrections_pending: fieldValue(limitsForm, 'corrections_pending'),
     }), () => window.location.reload());
 
     page.addEventListener('click', async event => {
@@ -162,6 +166,8 @@ function initAgentsPage(page: HTMLElement): void {
                 limits.element.querySelector<HTMLElement>('[data-role="name"]')!.textContent = name;
                 setField(limitsForm, 'submissions', row?.dataset.submissions ?? '');
                 setField(limitsForm, 'pending', row?.dataset.pending ?? '');
+                setField(limitsForm, 'corrections', row?.dataset.corrections ?? '');
+                setField(limitsForm, 'corrections_pending', row?.dataset.correctionsPending ?? '');
                 limits.instance.show();
                 break;
             case 'disable':

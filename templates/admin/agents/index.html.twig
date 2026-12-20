@@ -28,6 +28,8 @@
 							<th>Status</th>
 							<th class='text-end' title='Accepted proposals (created, joined) in the last 12 hours'>New holidays (12 h)</th>
 							<th class='text-end' title='Proposals waiting for review, and the limit'>Pending</th>
+							<th class='text-end' title='Filed corrections in the last 12 hours'>Corrections (12 h)</th>
+							<th class='text-end' title='Corrections waiting for review, and the limit'>Waiting</th>
 							<th>Last request</th>
 							<th></th>
 						</tr>
@@ -36,7 +38,8 @@
 						{% for row in agents %}
 							{% set agent = row.account %}
 							<tr data-agent-row='{{ agent.id }}' data-agent-name='{{ agent.name }}'
-							    data-submissions='{{ agent.submissionLimit ?? '' }}' data-pending='{{ agent.pendingLimit ?? '' }}'>
+							    data-submissions='{{ agent.submissionLimit ?? '' }}' data-pending='{{ agent.pendingLimit ?? '' }}'
+							    data-corrections='{{ agent.correctionLimit ?? '' }}' data-corrections-pending='{{ agent.correctionPendingLimit ?? '' }}'>
 								<td><span class='import-contributor import-contributor-agent'><i class='bi bi-robot'></i>{{ agent.name }}</span></td>
 								<td>
 									{% if agent.disabled %}
@@ -57,6 +60,14 @@
 								<td class='text-end' title='Backstop: {{ row.runawayLimit }} requests of any verdict per 12 hours'>
 									{{ row.pending }} / {{ row.pendingLimit }}
 									{% if agent.pendingLimit is not null %}<span class='text-muted small'>(custom)</span>{% endif %}
+								</td>
+								<td class='text-end'>
+									{{ row.correctionsUsed }} / {{ row.correctionLimit }}
+									{% if agent.correctionLimit is not null %}<span class='text-muted small'>(custom)</span>{% endif %}
+								</td>
+								<td class='text-end'>
+									{{ row.correctionsPending }} / {{ row.correctionPendingLimit }}
+									{% if agent.correctionPendingLimit is not null %}<span class='text-muted small'>(custom)</span>{% endif %}
 								</td>
 								<td>
 									{% if agent.lastUsedAt %}
@@ -100,7 +111,8 @@
 								{{ event.action.label }} <strong>{{ event.agent.name }}</strong>
 								{% if event.action.value in ['created', 'limits'] and event.details %}
 									<span class='text-muted'>
-										({{ event.details.submissions ?? 'default' }} per 12 h, {{ event.details.pending ?? 'default' }} pending)
+										({{ event.details.submissions ?? 'default' }} per 12 h, {{ event.details.pending ?? 'default' }} pending;
+										corrections {{ event.details.corrections ?? 'default' }} per 12 h, {{ event.details.corrections_pending ?? 'default' }} pending)
 									</span>
 								{% endif %}
 							</li>
@@ -134,6 +146,18 @@
 							<label class='form-label' for='agent-create-pending'>Pending at once</label>
 							<input type='number' min='1' id='agent-create-pending' name='pending' class='form-control manage-input'
 							       placeholder='{{ defaults.pending }} (default)'>
+						</div>
+					</div>
+					<div class='row g-2 mb-3'>
+						<div class='col'>
+							<label class='form-label' for='agent-create-corrections'>Corrections per 12 h</label>
+							<input type='number' min='1' id='agent-create-corrections' name='corrections' class='form-control manage-input'
+							       placeholder='{{ defaults.corrections }} (default)'>
+						</div>
+						<div class='col'>
+							<label class='form-label' for='agent-create-corrections-pending'>Corrections pending</label>
+							<input type='number' min='1' id='agent-create-corrections-pending' name='corrections_pending' class='form-control manage-input'
+							       placeholder='{{ defaults.corrections_pending }} (default)'>
 						</div>
 					</div>
 					<label class='form-label' for='agent-create-password'>Your password</label>
@@ -191,7 +215,19 @@
 							       placeholder='{{ defaults.pending }} (default)'>
 						</div>
 					</div>
-					<div class='form-text'>Empty means the default. The backstop is ten times the first limit, of any verdict.</div>
+					<div class='row g-2 mt-2'>
+						<div class='col'>
+							<label class='form-label' for='agent-limits-corrections'>Corrections per 12 h</label>
+							<input type='number' min='1' id='agent-limits-corrections' name='corrections' class='form-control manage-input'
+							       placeholder='{{ defaults.corrections }} (default)'>
+						</div>
+						<div class='col'>
+							<label class='form-label' for='agent-limits-corrections-pending'>Corrections pending</label>
+							<input type='number' min='1' id='agent-limits-corrections-pending' name='corrections_pending' class='form-control manage-input'
+							       placeholder='{{ defaults.corrections_pending }} (default)'>
+						</div>
+					</div>
+					<div class='form-text'>Empty means the default. Each backstop is ten times its per-12-hour limit, of any verdict.</div>
 					<div class='alert alert-danger mt-3 mb-0 d-none' data-role='error'></div>
 				</div>
 				<div class='modal-footer'>

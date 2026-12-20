@@ -83,8 +83,9 @@ Breaking one of these is a bug, whatever the tests say:
 - The image is built `--no-dev`: anything production code uses belongs in `require`, and env-specific
   `config/packages/` files need a `when@<env>` guard (`rules/deploy.md`).
 - An agent token opens nothing outside `/agent`; `AgentIsolationTest` guards it (`rules/agent-proposals.md`).
-- AI output is never applied on its own: generated date notes, found source URLs and agent proposals are shown to the
-  admin, who decides (`rules/holiday-detail.md`, `rules/holiday-import.md`).
+- AI output is never applied on its own: generated date notes, found source URLs, agent proposals and agent
+  corrections are shown to the admin, who decides (`rules/holiday-detail.md`, `rules/holiday-import.md`,
+  `rules/agent-corrections.md`).
 
 ## Single authorities
 

@@ -55,12 +55,21 @@ class AdminAgentController extends AbstractController
 			'pending' => $this->quota->pending($agent),
 			'pendingLimit' => $this->quota->pendingLimit($agent),
 			'runawayLimit' => $this->quota->runawayLimit($agent),
+			'correctionsUsed' => $this->quota->correctionLimit($agent) - $this->quota->correctionsLeft($agent, $now),
+			'correctionLimit' => $this->quota->correctionLimit($agent),
+			'correctionsPending' => $this->quota->pendingCorrections($agent),
+			'correctionPendingLimit' => $this->quota->correctionPendingLimit($agent),
 		], $this->accounts->findBy([], ['name' => 'ASC']));
 
 		return $this->render('admin/agents/index.html.twig', [
 			'agents' => $agents,
 			'history' => $this->manager->history(),
-			'defaults' => ['submissions' => AgentQuota::DEFAULT_SUBMISSIONS, 'pending' => AgentQuota::DEFAULT_PENDING],
+			'defaults' => [
+				'submissions' => AgentQuota::DEFAULT_SUBMISSIONS,
+				'pending' => AgentQuota::DEFAULT_PENDING,
+				'corrections' => AgentQuota::DEFAULT_CORRECTIONS,
+				'corrections_pending' => AgentQuota::DEFAULT_CORRECTIONS_PENDING,
+			],
 		]);
 	}
 
