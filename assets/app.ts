@@ -12,6 +12,7 @@ import './charts';
 import './holidayImport';
 import './agents';
 import './search';
+import './localTime';
 
 (window as any).axios = axios;
 (window as any).bootstrap = bootstrap;

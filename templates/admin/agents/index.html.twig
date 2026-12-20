@@ -40,7 +40,12 @@
 								<td><span class='import-contributor import-contributor-agent'><i class='bi bi-robot'></i>{{ agent.name }}</span></td>
 								<td>
 									{% if agent.disabled %}
-										<span class='agent-status agent-status-disabled' title='Disabled {{ agent.disabledAt|date('Y-m-d H:i') }}'>disabled</span>
+										{% if agent.disabledAt %}
+											<time class='agent-status agent-status-disabled' datetime='{{ agent.disabledAt|date('c') }}'
+											      data-local='title' data-local-title-prefix='Disabled '>disabled</time>
+										{% else %}
+											<span class='agent-status agent-status-disabled'>disabled</span>
+										{% endif %}
 									{% else %}
 										<span class='agent-status agent-status-active'>active</span>
 									{% endif %}
@@ -55,7 +60,7 @@
 								</td>
 								<td>
 									{% if agent.lastUsedAt %}
-										<time datetime='{{ agent.lastUsedAt|date('c') }}' title='{{ agent.lastUsedAt|date('Y-m-d H:i') }}'>{{ agent.lastUsedAt|date('Y-m-d H:i') }}</time>
+										{{ local_time(agent.lastUsedAt, 'relative') }}
 									{% else %}
 										<span class='text-muted'>never</span>
 									{% endif %}
@@ -89,7 +94,7 @@
 					<ul class='agents-history-list'>
 						{% for event in history %}
 							<li>
-								<time datetime='{{ event.createdAt|date('c') }}'>{{ event.createdAt|date('Y-m-d H:i') }}</time>
+								{{ local_time(event.createdAt) }}
 								-
 								{% if event.actor %}<strong>{{ event.actor }}</strong>{% else %}<span class='text-muted'>CLI</span>{% endif %}
 								{{ event.action.label }} <strong>{{ event.agent.name }}</strong>

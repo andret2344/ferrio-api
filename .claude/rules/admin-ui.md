@@ -29,6 +29,11 @@ how it is doing), **People** (Agents, Banned users - who has access). A group ho
 open (`assets/sidebar.ts`), so every admin route must be in exactly one of the template's `*Active` lists - a new page that is in none opens with its group
 collapsed. Holiday detail and new pages count as Fixed or Floating by their `kind`.
 
+Moments are shown in the admin's time zone, not the server's UTC: render them with Twig's
+`local_time(at, 'datetime'|'date'|'relative', title_prefix, class)` (`LocalTimeExtension`), which
+`assets/localTime.ts` rewrites in the browser, also in fragments inserted later; never `|date()` for
+display. Exception: poll start/end, which the poll form edits in UTC.
+
 Reports moderation is split into four separate entries in the Inbox group — one page per report
 type at `/admin/reports/{type}` where `type` ∈ `fixed-suggestions | floating-suggestions | fixed-errors |
 floating-errors` (route `admin_reports`). `/admin/reports` (route `admin_reports_index`) 302-redirects to the first

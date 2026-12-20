@@ -1,4 +1,5 @@
 import * as bootstrap from 'bootstrap';
+import {formatExact} from './localTime';
 import {liftModal} from './modalStack';
 import {initUserIdCopy} from './userIdCopy';
 import {USER_UPDATED_EVENT, UserUpdatedDetail} from './users';
@@ -208,7 +209,8 @@ function setUserBanState(prefix: 'suggestionReport' | 'errorReport', userId: str
 }
 
 function populateReportMeta(row: HTMLElement, prefix: 'suggestionReport' | 'errorReport'): void {
-    setReportField(`${prefix}Datetime`, row.dataset.reportDatetime ?? '');
+    const reported = row.dataset.reportDatetime;
+    setReportField(`${prefix}Datetime`, reported ? formatExact(new Date(reported)) : '');
     setReportField(`${prefix}User`, formatUserLine(row.dataset.reportUserName ?? '', row.dataset.reportUserEmail ?? ''));
     setUserAvatar(`${prefix}Avatar`, row.dataset.reportUserAvatar ?? '');
     setUserIdChip(`${prefix}UserId`, row.dataset.reportUserId ?? '');

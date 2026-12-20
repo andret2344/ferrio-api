@@ -122,7 +122,7 @@
 										<span class='text-muted'>0</span>
 									{% endif %}
 								</td>
-								<td>{{ row.last ? row.last|date('Y-m-d H:i') : '—' }}</td>
+								<td>{% if row.last %}{{ local_time(row.last) }}{% else %}—{% endif %}</td>
 								<td class='text-end'>
 									{% if ban %}
 										<span class='badge ban-badge me-2' title='{{ ban.reason|e('html_attr') }}'>

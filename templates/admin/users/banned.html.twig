@@ -58,7 +58,7 @@
 										<span class='text-muted'>—</span>
 									{% endif %}
 								</td>
-								<td>{{ ban.datetime|date('Y-m-d H:i') }}</td>
+								<td>{{ local_time(ban.datetime) }}</td>
 								<td class='text-end'>
 									{% if counts.total > 0 %}
 										<button type='button' class='btn btn-sm btn-outline-danger me-1'

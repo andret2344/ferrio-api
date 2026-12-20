@@ -37,7 +37,7 @@
 								<td class='import-muted'>{{ entry.dates|keys|join(', ') }}</td>
 								<td>{{ entry.reason.label }}</td>
 								<td>{{ entry.comment ?? '—' }}</td>
-								<td>{{ entry.createdAt|date('Y-m-d') }}</td>
+								<td>{{ local_time(entry.createdAt, 'date') }}</td>
 								<td class='text-end'>
 									<button type='button' class='btn btn-sm btn-outline-light'
 									        data-restore-url='{{ path('admin_import_restore', {id: entry.id}) }}'>

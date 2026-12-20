@@ -101,7 +101,7 @@
 						data-report-date='{{ reportDate }}'
 						data-report-country='{{ reportCountry }}'
 						data-report-type='{{ reportType }}'
-						data-report-datetime='{{ r.datetime|date('Y-m-d H:i:s') }}'
+						data-report-datetime='{{ r.datetime|date('c') }}'
 						data-report-user-id='{{ r.userId|e('html_attr') }}'
 						data-report-user-name='{{ (u ? (u.name ?? '') : '')|e('html_attr') }}'
 						data-report-user-email='{{ (u ? (u.email ?? '') : '')|e('html_attr') }}'
@@ -160,7 +160,7 @@
 							</button>
 						</span>
 					</td>
-					<td data-sort-value='{{ r.datetime|date('Y-m-d H:i:s') }}'>{{ r.datetime|date('Y-m-d H:i') }}</td>
+					<td data-sort-value='{{ r.datetime|date('Y-m-d H:i:s') }}'>{{ local_time(r.datetime) }}</td>
 					<td class='user-cell' data-sort-value='{{ (u ? (u.name ?? '') : r.userId)|e('html_attr') }}' title='{{ r.userId }}'>
 						{% if u and (u.name or u.email) %}
 							<div class='user-name'>{{ u.name ?? '-' }}</div>

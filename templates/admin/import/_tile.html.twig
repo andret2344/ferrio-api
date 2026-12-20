@@ -126,7 +126,7 @@
 						{% for version in tile.descriptionVersions %}
 							<li>
 								v{{ version.version }} · {{ version.by ?? 'unknown' }}{{ version.merge ? ' · merged' : '' }} ·
-								<time datetime='{{ version.at|date('c') }}' title='{{ version.at|date('Y-m-d H:i') }}'>{{ version.at|date('Y-m-d') }}</time>
+								{{ local_time(version.at, 'date') }}
 							</li>
 						{% endfor %}
 					</ul>
@@ -179,7 +179,7 @@
 						<span class='import-muted'>sources say {{ check.date }}</span>
 					{% endif %}
 					{% if tile.verifiedAt %}
-						<span class='import-muted ms-auto' title='Checked {{ tile.verifiedAt|date('Y-m-d H:i') }}'>{{ tile.verifiedAt|date('Y-m-d') }}</span>
+						{{ local_time(tile.verifiedAt, 'date', 'Checked ', 'import-muted ms-auto') }}
 					{% endif %}
 				</div>
 				{% if check.origin %}
