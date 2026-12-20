@@ -13,8 +13,10 @@ A deploy (see [`DEPLOY.md`](../DEPLOY.md)) runs pending migrations automatically
 2. **A rollback never undoes a migration.** Deploying an older commit puts the older code back on
    the newer schema. If that schema dropped or renamed something the old code uses, there is no
    rollback - just a second outage.
-3. **MySQL does not roll back DDL.** Each `CREATE`/`ALTER`/`DROP` commits on its own (hence
-   `transactional: false` in `config/packages/doctrine_migrations.yaml`). A migration that fails at
+3. **MySQL does not roll back DDL.** Each `CREATE`/`ALTER`/`DROP` commits on its own, so a
+   migration does not pretend to run in a transaction: a hand-written one extends
+   `App\Migration\NonTransactionalMigration` (`transactional: false` in
+   `config/packages/doctrine_migrations.yaml` covers only generated ones). A migration that fails at
    its third statement leaves the first two applied, and Doctrine does not record it as executed.
 
 Hence two rules, and everything below follows from them:

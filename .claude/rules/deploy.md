@@ -35,7 +35,9 @@ Consequences for code:
   The `destructive-migrations` job (`.github/scripts/check-destructive-migrations.php`) fails on `DROP` of a
   table/column, `RENAME`, `CHANGE`, `MODIFY` and `ADD ... NOT NULL` without `DEFAULT` in `up()` of any
   migration after its `BASELINE`, unless the file carries `// destructive-migration: <reason>`. Keep one
-  table per migration: MySQL DDL is not transactional (hence `transactional: false`).
+  table per migration: MySQL DDL is not transactional. A hand-written migration extends
+  `App\Migration\NonTransactionalMigration`; `transactional: false` in the config only shapes generated
+  ones, and without either Doctrine logs an "already committed" deprecation on every deploy.
 - There is no CI job running the migrations on MySQL: the first migration renames tables that predate
   Doctrine, so they cannot run on an empty database.
 - The image is built `--no-dev`: a package production code uses must be in `require`, never `require-dev`

@@ -5,5 +5,7 @@ doctrine_migrations:
     'DoctrineMigrations': '%kernel.project_dir%/migrations'
   enable_profiler: false
   # MySQL implicitly commits on DDL (ALTER/CREATE TABLE), so wrapping a migration in a
-  # transaction is an illusion and triggers an "already committed" deprecation. Opt out.
+  # transaction is an illusion and triggers an "already committed" deprecation. This setting only
+  # makes generated migrations override isTransactional(); hand-written ones extend
+  # App\Migration\NonTransactionalMigration instead.
   transactional: false
