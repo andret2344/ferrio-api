@@ -193,6 +193,27 @@ class AdminImportControllerTest extends WebTestCase
 		self::assertNotEmpty($candidate->distinctFrom);
 	}
 
+	public function testDifferentHolidayExcludesEveryStoredHolidayOfThatName(): void
+	{
+		// A second stored "Dzień Pierwszy Marca" on another date, like the many national "Święto
+		// Niepodległości": one click must not just move the conflict on to it.
+		$connection = $this->entityManager()->getConnection();
+		$connection->executeStatement(
+			"UPDATE fixed_holiday SET name = ? WHERE language_code = 'pl' AND name = ?",
+			[PolishHolidayFixture::FIXED_0301_NAME, PolishHolidayFixture::FIXED_0314_NAME]
+		);
+		$tile = $this->tileFor('5 marca - Dzień Pierwszy Marca');
+
+		$this->postJson(sprintf('/admin/api/import/%d/distinct', $tile), []);
+
+		$this->assertResponseIsSuccessful();
+		$html = (string)$this->json()['html'];
+		self::assertStringNotContainsString('Date conflict', $html);
+		self::assertStringContainsString('data-import-add', $html);
+		self::assertStringContainsString('Not matched against 2 stored holidays', $html);
+		self::assertStringContainsString('14 March', $html);
+	}
+
 	public function testDifferentHolidayNeedsADateConflict(): void
 	{
 		$tile = $this->tileFor('3 kwietnia - Dzień Kota');

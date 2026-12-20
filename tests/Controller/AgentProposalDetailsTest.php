@@ -194,6 +194,25 @@ class AgentProposalDetailsTest extends WebTestCase
 		self::assertIsInt($body['id']);
 	}
 
+	public function testDistinctAnswerCoversEveryStoredHolidayOfThatNameFromAnotherCountry(): void
+	{
+		// A second British "Dzień Pierwszy Marca" on another date, as one name is stored for many countries.
+		$this->entityManager->getConnection()->executeStatement(
+			"UPDATE fixed_holiday SET name = ? WHERE language_code = 'pl' AND name = ?",
+			[self::STORED_GB, PolishHolidayFixture::FIXED_0314_NAME]
+		);
+		$this->entityManager->getConnection()->executeStatement(
+			"UPDATE fixed_holiday_metadata SET country_code = 'GB' WHERE id = 2"
+		);
+
+		$this->submit($this->firstOfMarch('PL', 'distinct'));
+
+		$tiles = $this->tiles();
+		self::assertCount(1, $tiles);
+		self::assertTrue($tiles[0]->isDistinctFrom('fixed:1'));
+		self::assertTrue($tiles[0]->isDistinctFrom('fixed:2'), 'Or the panel would match the tile to the next one');
+	}
+
 	public function testSameAnswerIsTheStoredHoliday(): void
 	{
 		self::assertSame('exists', $this->submit($this->firstOfMarch('PL', 'same'))['verdict']);

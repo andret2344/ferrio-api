@@ -66,14 +66,24 @@
 					{% if conflict.reason %}<div class='inbox-conflict-reason'>{{ conflict.reason }}</div>{% endif %}
 				</div>
 			{% endfor %}
-			{% for holiday in tile.distinctFrom %}
-				<p class='import-muted mb-0'>
-					Not matched against
-					<a class='translation-link' href='{{ path('admin_holiday_detail', {kind: holiday.kind, id: holiday.id}) }}'
-					   target='_blank' rel='noopener'>{{ holiday.name }}</a>
-					- declared a different holiday.
-				</p>
-			{% endfor %}
+			{% if tile.distinctFrom is not empty %}
+				<details class='inbox-distinct' {{ tile.distinctFrom|length <= 3 ? 'open' : '' }}>
+					<summary class='import-muted'>
+						{% set noun = tile.distinctFrom|length == 1 ? 'holiday' : 'holidays' %}
+						Not matched against {{ tile.distinctFrom|length }} stored {{ noun }} - declared a different holiday
+					</summary>
+					<ul class='import-muted mb-0'>
+						{% for holiday in tile.distinctFrom %}
+							<li>
+								<a class='translation-link' href='{{ path('admin_holiday_detail', {kind: holiday.kind, id: holiday.id}) }}'
+								   target='_blank' rel='noopener'>{{ holiday.name }}</a>
+								{% if holiday.day %}&middot; {{ holiday.day }} {{ months[holiday.month - 1] }}{% endif %}
+								{% if holiday.country %}&middot; <span title='{{ holiday.countryName ?? holiday.country }}'>{{ holiday.country|flag }} {{ holiday.country }}</span>{% endif %}
+							</li>
+						{% endfor %}
+					</ul>
+				</details>
+			{% endif %}
 		</section>
 	{% endif %}
 

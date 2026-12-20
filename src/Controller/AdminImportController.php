@@ -2,6 +2,7 @@
 
 namespace App\Controller;
 
+use App\DTO\HolidayCandidate;
 use App\DTO\ImportTile;
 use App\Entity\AdminUser;
 use App\Entity\Category;
@@ -332,6 +333,7 @@ class AdminImportController extends AbstractController
 			}
 		}
 		$keyNames = $this->importService->keyNames(array_values(array_unique($keys)));
+		$stored = $this->importService->storedHolidays(array_values(array_unique($keys)));
 		$countryNames = [];
 		foreach ($this->entityManager->getRepository(Country::class)->findAll() as $country) {
 			$countryNames[$country->isoCode] = $country->englishName;
@@ -340,16 +342,17 @@ class AdminImportController extends AbstractController
 		foreach ($this->entityManager->getRepository(Category::class)->findAll() as $tag) {
 			$tagNames[$tag->slug] = $tag->nameFor(Language::DEFAULT_CODE) ?? $tag->slug;
 		}
-		return array_map(fn(ImportTile $tile) => self::tileView($tile, $keyNames, $countryNames, $tagNames), $tiles);
+		return array_map(fn(ImportTile $tile) => self::tileView($tile, $keyNames, $stored, $countryNames, $tagNames), $tiles);
 	}
 
 	/**
 	 * @param array<string, string> $keyNames
+	 * @param array<string, HolidayCandidate> $stored
 	 * @param array<string, string> $countryNames
 	 * @param array<string, string> $tagNames
 	 * @return array<string, mixed>
 	 */
-	private static function tileView(ImportTile $tile, array $keyNames, array $countryNames, array $tagNames): array
+	private static function tileView(ImportTile $tile, array $keyNames, array $stored, array $countryNames, array $tagNames): array
 	{
 		$candidate = $tile->candidate;
 		$primary = $candidate->primaryDate();
@@ -388,7 +391,16 @@ class AdminImportController extends AbstractController
 		$distinctFrom = [];
 		foreach ($candidate->distinctFrom ?? [] as $key) {
 			[$kind, $metadataId] = explode(':', $key, 2);
-			$distinctFrom[] = ['kind' => $kind, 'id' => (int)$metadataId, 'name' => $keyNames[$key] ?? 'a holiday deleted since'];
+			$holiday = $stored[$key] ?? null;
+			$distinctFrom[] = [
+				'kind' => $kind,
+				'id' => (int)$metadataId,
+				'name' => $keyNames[$key] ?? 'a holiday deleted since',
+				'day' => $holiday?->day,
+				'month' => $holiday?->month,
+				'country' => $holiday?->countryCode,
+				'countryName' => $countryNames[(string)$holiday?->countryCode] ?? null,
+			];
 		}
 
 		$versions = array_map(fn(HolidayImportDescription $description) => [

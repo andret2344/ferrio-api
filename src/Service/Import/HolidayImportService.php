@@ -185,6 +185,7 @@ class HolidayImportService
 		}
 
 		$distinctFrom = null;
+		$extraDistinct = [];
 		$conflictWith = null;
 		$preferred = null;
 		if ($stored !== null && $country !== null && $stored->countryCode !== null && $stored->countryCode !== $country) {
@@ -205,7 +206,14 @@ class HolidayImportService
 			} else {
 				$conflictWith = $stored->key();
 				if ($answer->resolution === ConflictResolution::DISTINCT) {
+					// Not just the holiday it was asked about: a name shared by many countries would
+					// otherwise match the next one of them on the panel, conflict after conflict.
 					$distinctFrom = $stored->key();
+					foreach (self::sameName($tokens, $candidates) as $other) {
+						if ($other->countryCode !== null && $other->countryCode !== $country) {
+							$extraDistinct[] = $other->key();
+						}
+					}
 					$stored = null;
 				}
 			}
@@ -251,6 +259,9 @@ class HolidayImportService
 		}
 		if ($distinctFrom !== null) {
 			$tile->markDistinctFrom($distinctFrom);
+		}
+		foreach ($extraDistinct as $key) {
+			$tile->markDistinctFrom($key);
 		}
 		if (!$this->hasContributedDate($agent, $tile, $day, $month)) {
 			$tile->addDate($day, $month);
@@ -633,9 +644,11 @@ class HolidayImportService
 	}
 
 	/**
-	 * Records "this tile is a different holiday from the stored one its name matched" - the panel's
-	 * counterpart of an agent's `distinct` answer. The tile then ranks without that holiday, so it can
-	 * be added as a holiday of its own; a link to it is dropped, or the link would keep matching it.
+	 * Records "this tile is a different holiday from the stored ones its name matched" - the panel's
+	 * counterpart of an agent's `distinct` answer. Every fixed holiday the matcher takes for the name
+	 * is excluded at once, not only the one shown: a name shared by many countries ("Święto
+	 * Niepodległości") would otherwise need one click per country. The tile then ranks without them,
+	 * so it can be added as a holiday of its own; a link to one of them is dropped.
 	 */
 	public function markDistinct(HolidayImportCandidate $candidate): void
 	{
@@ -643,11 +656,24 @@ class HolidayImportService
 		if ($tile->status !== ImportCandidateStatus::DATE_MISMATCH || $tile->match === null) {
 			throw new InvalidArgumentException('This tile has no date conflict to resolve.');
 		}
-		$key = $tile->match->key();
-		if ($candidate->isLinked() && self::key((string)$candidate->linkedKind, (int)$candidate->linkedMetadataId) === $key) {
+		$keys = [$tile->match->key()];
+		$dates = [];
+		foreach ($candidate->sortedDates() as $date) {
+			$dates[$date['day'] . '.' . $date['month']] = true;
+		}
+		foreach (self::sameName(HolidayNameMatcher::tokens($candidate->name), $this->diffService->candidates()) as $other) {
+			// A stored holiday on one of the tile's dates would have resolved it, not conflicted.
+			if ($other->kind === 'fixed' && !isset($dates[$other->day . '.' . $other->month])) {
+				$keys[] = $other->key();
+			}
+		}
+		if ($candidate->isLinked()
+			&& in_array(self::key((string)$candidate->linkedKind, (int)$candidate->linkedMetadataId), $keys, true)) {
 			$candidate->unlink();
 		}
-		$candidate->markDistinctFrom($key);
+		foreach ($keys as $key) {
+			$candidate->markDistinctFrom($key);
+		}
 		$this->entityManager->flush();
 	}
 
@@ -1019,6 +1045,29 @@ class HolidayImportService
 	 * @param HolidayCandidate[] $candidates
 	 * @return array<string, HolidayCandidate>
 	 */
+	/**
+	 * @param list<string> $tokens
+	 * @param HolidayCandidate[] $candidates
+	 * @return list<HolidayCandidate> the stored holidays the matcher takes for this name
+	 */
+	private static function sameName(array $tokens, array $candidates): array
+	{
+		return array_values(array_filter(
+			$candidates,
+			fn(HolidayCandidate $candidate) => HolidayNameMatcher::scoreTokens($tokens, $candidate->tokens) >= HolidayNameMatcher::MATCH_THRESHOLD
+		));
+	}
+
+	/**
+	 * @param list<string> $keys
+	 * @return array<string, HolidayCandidate> the stored holidays behind these keys, for showing their date and country
+	 */
+	public function storedHolidays(array $keys): array
+	{
+		$index = self::index($this->diffService->candidates());
+		return array_intersect_key($index, array_flip($keys));
+	}
+
 	private static function index(array $candidates): array
 	{
 		$index = [];

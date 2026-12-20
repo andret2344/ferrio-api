@@ -4054,6 +4054,19 @@ html.sidebar-collapsed .section-manage-main {
     font-style: italic;
   }
 
+  .inbox-distinct {
+    font-size: 13px;
+
+    summary {
+      cursor: pointer;
+    }
+
+    ul {
+      margin-top: 4px;
+      padding-left: 18px;
+    }
+  }
+
   .inbox-description {
     background: #0a0a1e;
     border: 1px solid #1a1a3a;
