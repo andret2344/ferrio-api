@@ -28,8 +28,8 @@
 							<td>{{ poll.id }}</td>
 							<td>{{ poll.name }}</td>
 							<td>{{ poll.question }}</td>
-							<td>{{ poll.start|date('Y-m-d H:i') }}</td>
-							<td>{{ poll.end|date('Y-m-d H:i') }}</td>
+							<td>{{ local_time(poll.start) }}</td>
+							<td>{{ local_time(poll.end) }}</td>
 							<td>{{ poll.active ? 'Yes' : 'No' }}</td>
 							<td>{{ voteCounts[poll.id] ?? 0 }}</td>
 							<td>

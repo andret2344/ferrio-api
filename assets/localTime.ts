@@ -53,6 +53,32 @@ function render(el: HTMLElement, now: Date): void {
     }
 }
 
+/** "2026-12-20T15:33" for a datetime-local input, in the browser's time zone. */
+function toLocalInput(date: Date): string {
+    return formatExact(date).replace(' ', 'T');
+}
+
+/**
+ * A `datetime-local` input marked `data-utc-input` holds UTC on the server (Symfony's `single_text` in the
+ * server's zone): it is shown in the browser's zone and turned back to UTC when its form is sent.
+ */
+function attachUtcInputs(): void {
+    document.querySelectorAll<HTMLInputElement>('input[data-utc-input]').forEach(input => {
+        if (input.value) {
+            input.value = toLocalInput(new Date(`${input.value}Z`));
+        }
+        input.form?.addEventListener('submit', () => {
+            if (input.value) {
+                input.value = new Date(input.value).toISOString().slice(0, 16);
+            }
+        });
+    });
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    document.querySelectorAll<HTMLElement>('[data-local-zone]').forEach(el => {
+        el.textContent = zone;
+    });
+}
+
 function renderWithin(root: ParentNode, now: Date): void {
     if (root instanceof HTMLElement && root.matches('[data-local]')) {
         render(root, now);
@@ -62,6 +88,7 @@ function renderWithin(root: ParentNode, now: Date): void {
 
 document.addEventListener('DOMContentLoaded', () => {
     renderWithin(document, new Date());
+    attachUtcInputs();
     // Text nodes the rendering itself adds are not elements, so this never feeds itself.
     new MutationObserver(records => {
         const now = new Date();

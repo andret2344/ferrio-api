@@ -17,11 +17,12 @@
 				</div>
 				<div class="mb-3">
 					{{ form_label(form.start, 'Start', {label_attr: {class: 'form-label'}}) }}
-					{{ form_widget(form.start, {attr: {class: 'form-control manage-input'}}) }}
+					{{ form_widget(form.start, {attr: {class: 'form-control manage-input', 'data-utc-input': ''}}) }}
 				</div>
 				<div class="mb-3">
 					{{ form_label(form.end, 'End', {label_attr: {class: 'form-label'}}) }}
-					{{ form_widget(form.end, {attr: {class: 'form-control manage-input'}}) }}
+					{{ form_widget(form.end, {attr: {class: 'form-control manage-input', 'data-utc-input': ''}}) }}
+					<div class='form-text text-muted'>Start and end are in your time zone, <span data-local-zone>UTC</span>.</div>
 				</div>
 				<div class="mb-3">
 					{{ form_label(form.optionsText, null, {label_attr: {class: 'form-label'}}) }}

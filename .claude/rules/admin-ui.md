@@ -32,7 +32,8 @@ collapsed. Holiday detail and new pages count as Fixed or Floating by their `kin
 Moments are shown in the admin's time zone, not the server's UTC: render them with Twig's
 `local_time(at, 'datetime'|'date'|'relative', title_prefix, class)` (`LocalTimeExtension`), which
 `assets/localTime.ts` rewrites in the browser, also in fragments inserted later; never `|date()` for
-display. Exception: poll start/end, which the poll form edits in UTC.
+display. Form inputs work the same way: a `datetime-local` marked `data-utc-input` (poll start/end) is
+shown in the browser's zone and sent back as UTC.
 
 Reports moderation is split into four separate entries in the Inbox group — one page per report
 type at `/admin/reports/{type}` where `type` ∈ `fixed-suggestions | floating-suggestions | fixed-errors |

@@ -7,7 +7,7 @@
 		<div class='manage-content'>
 			<p class="text-muted">{{ poll.question }}</p>
 			<p>
-				<strong>Period:</strong> {{ poll.start|date('Y-m-d H:i') }} → {{ poll.end|date('Y-m-d H:i') }}
+				<strong>Period:</strong> {{ local_time(poll.start) }} → {{ local_time(poll.end) }}
 				&nbsp;|&nbsp;
 				<strong>Active:</strong> {{ poll.active ? 'Yes' : 'No' }}
 				&nbsp;|&nbsp;
