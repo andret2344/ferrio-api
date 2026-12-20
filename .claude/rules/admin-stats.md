@@ -84,7 +84,8 @@ two slices would be indistinguishable. Keep it at (palette size - 1).
   `AgentStats` from the agents' accepted submissions (`created`, `joined`) and their fates: tiles (accepted, added
   out of added + rejected, tiles waiting now), a fates doughnut with the counts in its slice labels (the API-page
   trick, so no table), source domains (host without `www.`, top `TOP_DOMAINS`) with added/rejected shares, and
-  the current limit use per agent.
+  a corrections table (`AgentStats::corrections`: per field, accepted / rejected / waiting / replaced changes of
+  the corrections filed in the period) and the current limit use per agent, corrections included.
 
 Charts are Chart.js, bundled through Encore (never a CDN) and driven from `assets/charts.ts`. Templates stay
 declarative: `admin/components/chart_card.html.twig` renders a `<canvas data-chart='{id}-data'>` next to a

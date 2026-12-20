@@ -3,16 +3,20 @@
 namespace App\Service\Agent;
 
 use App\Entity\AgentAccount;
+use App\Entity\HolidayCorrection;
 use App\Entity\HolidayImportSubmission;
+use App\Enum\CorrectionField;
+use App\Enum\CorrectionVerdict;
 use App\Enum\SubmissionFate;
 use App\Enum\SubmissionVerdict;
+use App\Service\Correction\CorrectionService;
 use App\Service\Import\HolidayImportService;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
- * Stats → Agents: what became of the agents' accepted proposals, which sites they come from, and how
- * much of their limits they use. Built from the submissions and their fates (computed on read, as on
+ * Stats → Agents: what became of the agents' accepted proposals and of their corrections, which sites the
+ * proposals come from, and how much of their limits they use. Built from the submissions and their fates (computed on read, as on
  * the agent's own list), so it needs no table of its own.
  */
 class AgentStats
@@ -23,6 +27,7 @@ class AgentStats
 		private readonly EntityManagerInterface $entityManager,
 		private readonly HolidayImportService   $importService,
 		private readonly AgentQuota             $quota,
+		private readonly CorrectionService      $corrections,
 	)
 	{
 	}
@@ -36,7 +41,8 @@ class AgentStats
 	 *     added_rate: float|null,
 	 *     waiting: int,
 	 *     domains: list<array{domain: string, proposals: int, added: int, rejected: int}>,
-	 *     limits: list<array{agent: AgentAccount, used: int, submission_limit: int, pending: int, pending_limit: int}>
+	 *     limits: list<array{agent: AgentAccount, used: int, submission_limit: int, pending: int, pending_limit: int, corrections_used: int, correction_limit: int, corrections_pending: int, correction_pending_limit: int}>,
+	 *     corrections: array{filed: int, fields: list<array{field: CorrectionField, accepted: int, rejected: int, waiting: int, replaced: int}>}
 	 * }
 	 */
 	public function summary(?AgentAccount $agent, ?int $days, DateTimeImmutable $now): array
@@ -92,6 +98,7 @@ class AgentStats
 			'waiting' => count($waitingTiles),
 			'domains' => array_slice($domains, 0, self::TOP_DOMAINS),
 			'limits' => $this->limits($agent, $now),
+			'corrections' => $this->corrections($agent, $since),
 		];
 	}
 
@@ -112,6 +119,53 @@ class AgentStats
 			$host = substr($host, 4);
 		}
 		return $host;
+	}
+
+	/**
+	 * Filed corrections of the period and what became of each change, per field: a field the admin keeps
+	 * rejecting is one to tell the agent to leave alone. A change of a deleted holiday counts nowhere.
+	 *
+	 * @return array{filed: int, fields: list<array{field: CorrectionField, accepted: int, rejected: int, waiting: int, replaced: int}>}
+	 */
+	private function corrections(?AgentAccount $agent, ?DateTimeImmutable $since): array
+	{
+		$query = $this->entityManager->createQueryBuilder()
+			->select('c', 'i')
+			->from(HolidayCorrection::class, 'c')
+			->join('c.items', 'i')
+			->where('c.verdict IN (:filed)')
+			->setParameter('filed', [CorrectionVerdict::CREATED->value, CorrectionVerdict::REPLACED->value]);
+		if ($agent !== null) {
+			$query->andWhere('c.agent = :agent')->setParameter('agent', $agent);
+		}
+		if ($since !== null) {
+			$query->andWhere('c.createdAt >= :since')->setParameter('since', $since);
+		}
+		/** @var list<HolidayCorrection> $found */
+		$found = $query->getQuery()->getResult();
+		$holidays = $this->corrections->holidays($found);
+
+		$fields = [];
+		foreach (CorrectionField::cases() as $field) {
+			$fields[$field->value] = ['field' => $field, 'accepted' => 0, 'rejected' => 0, 'waiting' => 0, 'replaced' => 0];
+		}
+		foreach ($found as $correction) {
+			$exists = isset($holidays[$correction->kind . ':' . $correction->metadataId]);
+			foreach ($correction->items as $item) {
+				$key = match ($this->corrections->itemStatus($item, $exists)->value) {
+					'accepted' => 'accepted',
+					'rejected' => 'rejected',
+					'pending' => 'waiting',
+					'replaced' => 'replaced',
+					default => null,
+				};
+				if ($key !== null) {
+					$fields[$item->field->value][$key]++;
+				}
+			}
+		}
+		$used = array_values(array_filter($fields, fn(array $row) => $row['accepted'] + $row['rejected'] + $row['waiting'] + $row['replaced'] > 0));
+		return ['filed' => count($found), 'fields' => $used];
 	}
 
 	/**
@@ -150,6 +204,10 @@ class AgentStats
 				'submission_limit' => $limit,
 				'pending' => $this->quota->pending($account),
 				'pending_limit' => $this->quota->pendingLimit($account),
+				'corrections_used' => $this->quota->correctionLimit($account) - $this->quota->correctionsLeft($account, $now),
+				'correction_limit' => $this->quota->correctionLimit($account),
+				'corrections_pending' => $this->quota->pendingCorrections($account),
+				'correction_pending_limit' => $this->quota->correctionPendingLimit($account),
 			];
 		}
 		return $rows;

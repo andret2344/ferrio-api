@@ -89,6 +89,38 @@
 				</div>
 			{% endif %}
 
+			<h2 class='import-section-title mt-4'>Corrections</h2>
+			<p class='text-muted small'>
+				{{ summary.corrections.filed }} {{ summary.corrections.filed == 1 ? 'correction' : 'corrections' }} filed in this period;
+				what became of each proposed change, by field - a field you keep rejecting is one to tell the agent to leave alone.
+			</p>
+			{% if summary.corrections.fields is not empty %}
+				<div class='table-responsive'>
+					<table class='table table-dark table-striped table-hover align-middle'>
+						<thead>
+						<tr>
+							<th>Field</th>
+							<th class='text-end'>Accepted</th>
+							<th class='text-end'>Rejected</th>
+							<th class='text-end'>Waiting</th>
+							<th class='text-end' title='Replaced by a later correction from the same agent before you decided'>Replaced</th>
+						</tr>
+						</thead>
+						<tbody>
+						{% for row in summary.corrections.fields %}
+							<tr>
+								<td>{{ row.field.label }}</td>
+								<td class='text-end'>{{ row.accepted }}</td>
+								<td class='text-end'>{{ row.rejected }}</td>
+								<td class='text-end'>{{ row.waiting }}</td>
+								<td class='text-end'>{{ row.replaced }}</td>
+							</tr>
+						{% endfor %}
+						</tbody>
+					</table>
+				</div>
+			{% endif %}
+
 			<h2 class='import-section-title mt-4'>Limit use (now)</h2>
 			{% if summary.limits is empty %}
 				<p class='text-muted'>No agent yet.</p>
@@ -100,6 +132,8 @@
 							<th>Agent</th>
 							<th class='text-end'>New holidays (12 h)</th>
 							<th class='text-end'>Review queue</th>
+							<th class='text-end'>Corrections (12 h)</th>
+							<th class='text-end'>Corrections waiting</th>
 						</tr>
 						</thead>
 						<tbody>
@@ -111,6 +145,8 @@
 								</td>
 								<td class='text-end'>{{ row.used }} / {{ row.submission_limit }}</td>
 								<td class='text-end'>{{ row.pending }} / {{ row.pending_limit }}</td>
+								<td class='text-end'>{{ row.corrections_used }} / {{ row.correction_limit }}</td>
+								<td class='text-end'>{{ row.corrections_pending }} / {{ row.correction_pending_limit }}</td>
 							</tr>
 						{% endfor %}
 						</tbody>

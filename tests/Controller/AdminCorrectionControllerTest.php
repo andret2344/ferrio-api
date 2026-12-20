@@ -139,6 +139,18 @@ class AdminCorrectionControllerTest extends WebTestCase
 		self::assertStringContainsString('An agent correction of this holiday waits', $crawler->filter('.manage-content')->text());
 	}
 
+	public function testAgentStatsCountWhatBecameOfEachField(): void
+	{
+		$correction = $this->file(['names' => ['en' => 'Pi Day!'], 'mature' => false]);
+		$this->decide($correction, ['reject' => [$correction->items->last()->id]]);
+
+		$crawler = $this->client->request('GET', '/admin/stats/agents?days=0&agent=dot');
+
+		self::assertResponseIsSuccessful();
+		$rows = $crawler->filter('table')->reduce(fn($table) => $table->filter('th')->first()->text() === 'Field')->filter('tbody tr')->each(fn($row) => preg_replace('/\s+/', ' ', trim($row->text())));
+		self::assertSame(['Name 0 0 1 0', 'Mature content 0 1 0 0'], $rows);
+	}
+
 	/**
 	 * @param array<string, mixed> $changes
 	 */
