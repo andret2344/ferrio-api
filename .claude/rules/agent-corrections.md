@@ -9,6 +9,8 @@ paths:
   - "src/Enum/Correction*.php"
   - "src/Service/Correction/**"
   - "src/Service/HolidayRemover.php"
+  - "src/Enum/Algorithm.php"
+  - "docs/agent-instructions.md"
   - "templates/admin/corrections/**"
   - "assets/corrections.ts"
   - "assets/textDiff.ts"
@@ -29,7 +31,12 @@ Endpoints (`AgentCorrectionController`):
   delete). `delete` must come alone. Verdicts: `created` / `replaced` (201), `noop` / `rejected` (200),
   422 for bad input. Changes equal to the stored value, or rejected before for that holiday by any
   agent, are dropped and listed in `dropped`.
-- `GET /agent/corrections` - the caller's corrections with per-change status, `stale`, reject reason.
+- `GET /agent/corrections` - the caller's corrections with per-change status, `stale` (pending changes
+  only - an accepted one differs from `before` by design), reject reason.
+- Algorithm args follow `Algorithm::exampleArgs()`, served as `example_args` in `GET /agent/vocabulary`;
+  `AlgorithmTest` resolves every example, so a new case needs one that gives a date.
+- `docs/agent-instructions.md` ("Poprawki") is what the agent follows: change it with the endpoints,
+  verdicts, statuses or limits.
 
 Data: `holiday_correction` (one change set, `metadata_id` without FK - the holiday may be deleted) and
 `holiday_correction_item` (one change: `before` = server snapshot at submit time, `after`, decision).
@@ -49,7 +56,8 @@ Limits (`AgentQuota`, overridable per account through `AgentLimits`): 60 filed c
 
 Panel (`AdminCorrectionController`, `/admin/corrections`): filters status (default waiting, oldest
 first) / agent / field, `?correction=` shows one. Each card renders a side-by-side diff: the server puts
-both values in `data-diff-left/right`, `assets/textDiff.ts` aligns sentences and marks words. Decisions go
+both values in `data-diff-left/right`, `assets/textDiff.ts` aligns sentences and marks words, and
+`corrections.ts` folds runs of two or more unchanged sentences (one kept around each change) behind a button. Decisions go
 to `POST /admin/corrections/{id}/decide` (`accept` / `reject` item ids, `reason`, `confirm_delete` for a
 delete), which answers the re-rendered card. The sidebar badge is `AdminNavRuntime`'s
 `correctionsWaiting`; the holiday page shows an alert while a correction of it waits.

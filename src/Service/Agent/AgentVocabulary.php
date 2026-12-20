@@ -44,7 +44,8 @@ class AgentVocabulary
 			$languages[] = ['code' => $language->code, 'name' => $language->name];
 		}
 		$algorithms = array_map(
-			fn(Algorithm $algorithm) => ['value' => $algorithm->value, 'label' => $algorithm->label()],
+			// An object even without args: the agent copies the example as it is, and args must be an object.
+			fn(Algorithm $algorithm) => ['value' => $algorithm->value, 'label' => $algorithm->label(), 'example_args' => (object)$algorithm->exampleArgs()],
 			Algorithm::cases()
 		);
 		return [

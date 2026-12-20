@@ -86,7 +86,8 @@ class AgentProposalDetailsTest extends WebTestCase
 		self::assertContains(['code' => 'PL', 'name' => 'Poland'], $body['countries']);
 		self::assertSame([['slug' => 'animals', 'name' => 'Zwierzęta']], $body['tags']);
 		self::assertContains('pl', array_column($body['languages'], 'code'));
-		self::assertNotEmpty($body['algorithms']);
+		self::assertContains(['value' => 'easter_offset', 'label' => 'Easter offset', 'example_args' => ['offset' => 60]], $body['algorithms']);
+		self::assertStringContainsString('"earth_hour","label":"Earth Hour","example_args":{}', (string)$this->client->getResponse()->getContent());
 		self::assertStringContainsString('150-250', $body['description_style']['pl']);
 		self::assertStringNotContainsString('SOURCE', $body['description_style']['pl']);
 		self::assertStringNotContainsString('SOURCE', $body['description_style']['en']);

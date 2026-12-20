@@ -178,7 +178,9 @@ class AgentCorrectionControllerTest extends WebTestCase
 		self::assertFalse(HolidayState::row($pi, 'en')->aiGenerated);
 		self::assertSame('PL', $pi->country->isoCode);
 		self::assertFalse($pi->matureContent);
-		self::assertSame('accepted', $this->get('/agent/corrections')['corrections'][0]['status']);
+		$listed = $this->get('/agent/corrections')['corrections'][0];
+		self::assertSame('accepted', $listed['status']);
+		self::assertSame([false], array_values(array_unique(array_column($listed['changes'], 'stale'))), 'An accepted change is not stale');
 	}
 
 	public function testAChangeMadeSinceIsStaleButStillAccepted(): void

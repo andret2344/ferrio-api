@@ -164,7 +164,8 @@ class AgentProposalController extends AbstractController
 	public function vocabulary(): JsonResponse
 	{
 		$this->agent();
-		return $this->json($this->vocabulary->toArray());
+		// Keeps an algorithm without args as {} rather than [], since args are an object.
+		return $this->json($this->vocabulary->toArray(), context: ['preserve_empty_objects' => true]);
 	}
 
 	/**

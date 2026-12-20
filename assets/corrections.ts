@@ -48,7 +48,36 @@ function textCell(kind: string, text: string, extra = ''): HTMLElement {
     return cell;
 }
 
-/** Replaces the server's plain two cells with sentence rows and word marks. */
+/** The two cells of one diff row. */
+function rowCells(row: DiffRow): HTMLElement[] {
+    if (row.kind === 'same') {
+        return [textCell('corr-ctx', row.text), textCell('corr-ctx', row.text, 'corr-ctx-right')];
+    }
+    const leftCell = row.left ? line('corr-del') : line('corr-empty');
+    if (row.left) {
+        renderPieces(leftCell, row.left, 'del');
+    }
+    const rightCell = row.right ? line('corr-add') : line('corr-empty', 'corr-ctx-right');
+    if (row.right) {
+        renderPieces(rightCell, row.right, 'ins');
+    }
+    return [leftCell, rightCell];
+}
+
+/** A full-width row standing for unchanged sentences; a click puts them back in its place. */
+function fold(rows: readonly DiffRow[]): HTMLElement {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'corr-fold';
+    button.textContent = `${rows.length} unchanged ${rows.length === 1 ? 'sentence' : 'sentences'} - show`;
+    button.addEventListener('click', () => button.replaceWith(...rows.flatMap(rowCells)));
+    return button;
+}
+
+/**
+ * Replaces the server's plain two cells with sentence rows and word marks. Like git, it keeps one
+ * unchanged sentence around each change and folds longer unchanged runs behind a button.
+ */
 function renderDiff(box: HTMLElement): void {
     const left = box.dataset.diffLeft ?? '';
     const right = box.dataset.diffRight ?? '';
@@ -64,21 +93,28 @@ function renderDiff(box: HTMLElement): void {
         box.append(textCell('corr-empty', '(nothing)'), textCell('corr-add', right));
         return;
     }
-    diffRows(left, right).forEach((row: DiffRow) => {
-        if (row.kind === 'same') {
-            box.append(textCell('corr-ctx', row.text), textCell('corr-ctx', row.text, 'corr-ctx-right'));
-            return;
+    const rows = diffRows(left, right);
+    const nearChange = rows.map((row, index) => row.kind === 'changed'
+        || rows[index - 1]?.kind === 'changed'
+        || rows[index + 1]?.kind === 'changed');
+    let hidden: DiffRow[] = [];
+    const flush = (): void => {
+        if (hidden.length > 1) {
+            box.append(fold(hidden));
+        } else {
+            hidden.forEach(row => box.append(...rowCells(row)));
         }
-        const leftCell = row.left ? line('corr-del') : line('corr-empty');
-        if (row.left) {
-            renderPieces(leftCell, row.left, 'del');
+        hidden = [];
+    };
+    rows.forEach((row, index) => {
+        if (nearChange[index]) {
+            flush();
+            box.append(...rowCells(row));
+        } else {
+            hidden.push(row);
         }
-        const rightCell = row.right ? line('corr-add') : line('corr-empty', 'corr-ctx-right');
-        if (row.right) {
-            renderPieces(rightCell, row.right, 'ins');
-        }
-        box.append(leftCell, rightCell);
     });
+    flush();
 }
 
 function selectable(card: HTMLElement, checkedOnly: boolean): number[] {

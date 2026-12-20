@@ -27,7 +27,7 @@ paths:
 
 AI agents (the first is OpenAI's Dot) propose **fixed** holidays for the import page through
 `POST /agent/proposals`; `GET /agent/proposals` lists the caller's own proposals;
-`GET /agent/vocabulary` gives the countries, tag slugs, languages, algorithms and the description style
+`GET /agent/vocabulary` gives the countries, tag slugs, languages, algorithms (with `example_args`) and the description style
 (`config/prompts/description_style*.txt`, the part of the generator's prompt without its DATE/SOURCE
 output contract - the generator pulls it in with `{file:...}`); `POST /agent/proposals/{id}/description`
 merges a description. No edit otherwise (resubmitting appends), no read access to tiles or other agents.

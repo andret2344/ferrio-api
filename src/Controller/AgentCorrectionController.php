@@ -8,6 +8,7 @@ use App\Entity\FixedHolidayMetadata;
 use App\Entity\FloatingHolidayMetadata;
 use App\Entity\HolidayCorrection;
 use App\Entity\HolidayCorrectionItem;
+use App\Enum\CorrectionItemStatus;
 use App\Enum\CorrectionVerdict;
 use App\Service\Agent\AgentQuota;
 use App\Service\Correction\CorrectionException;
@@ -149,16 +150,20 @@ class AgentCorrectionController extends AbstractController
 					'status' => $this->corrections->status($correction, $metadata !== null)->value,
 					'replaced_by' => $correction->replacedById,
 					'submitted_at' => $correction->createdAt->format(DATE_ATOM),
-					'changes' => array_map(fn(HolidayCorrectionItem $item) => [
-						'field' => $item->field->value,
-						'language' => $item->languageCode,
-						'before' => $item->before,
-						'after' => $item->after,
-						'status' => $this->corrections->itemStatus($item, $metadata !== null)->value,
-						'stale' => $this->corrections->isStale($item, $metadata),
-						'reject_reason' => $item->rejectReason,
-						'decided_at' => $item->decidedAt?->format(DATE_ATOM),
-					], $correction->items->toArray()),
+					'changes' => array_map(function (HolidayCorrectionItem $item) use ($metadata) {
+						$status = $this->corrections->itemStatus($item, $metadata !== null);
+						return [
+							'field' => $item->field->value,
+							'language' => $item->languageCode,
+							'before' => $item->before,
+							'after' => $item->after,
+							'status' => $status->value,
+							// Only a waiting change can go stale; an accepted one differs from "before" by design.
+							'stale' => $status === CorrectionItemStatus::PENDING && $this->corrections->isStale($item, $metadata),
+							'reject_reason' => $item->rejectReason,
+							'decided_at' => $item->decidedAt?->format(DATE_ATOM),
+						];
+					}, $correction->items->toArray()),
 				];
 			}, $corrections),
 			'page' => $page,

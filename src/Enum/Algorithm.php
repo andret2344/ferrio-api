@@ -50,6 +50,30 @@ enum Algorithm: string
 	}
 
 	/**
+	 * Args that give a date, served to agents in GET /agent/vocabulary as the shape to follow. dayOfWeek
+	 * is ISO 1-7 (Monday-Sunday); hardcoded dates map a year to "day.month". AlgorithmTest resolves
+	 * every example, so a new case needs one that works.
+	 *
+	 * @return array<string, mixed>
+	 */
+	public function exampleArgs(): array
+	{
+		return match ($this) {
+			self::NTH_DAY_OF_WEEK_IN_MONTH => ['nth' => 4, 'dayOfWeek' => 4, 'month' => 11],
+			self::LAST_NTH_DAY_OF_WEEK_IN_MONTH => ['nth' => 1, 'dayOfWeek' => 1, 'month' => 5],
+			self::FIRST_DAY_OF_WEEK_AFTER_DATE => ['dayOfWeek' => 6, 'month' => 5, 'day' => 19],
+			self::LAST_DAY_OF_WEEK_BEFORE_DATE => ['dayOfWeek' => 5, 'month' => 3, 'day' => 20],
+			self::NEAREST_DAY_OF_WEEK_TO_DATE => ['dayOfWeek' => 6, 'month' => 6, 'day' => 17],
+			self::NTH_DAY_THEN_NEXT_DAY_OF_WEEK => ['nth' => 1, 'dayOfWeek' => 1, 'month' => 7, 'afterDayOfWeek' => 2],
+			self::LEAP_YEAR_DATE => ['leapDay' => 29, 'leapMonth' => 2, 'nonLeapDay' => 1, 'nonLeapMonth' => 3],
+			self::EARTH_HOUR => [],
+			self::EASTER_OFFSET => ['offset' => 60],
+			self::HARDCODED_DATES => ['2026' => '12.9', '2027' => '11.9'],
+			self::FIXED_DATE_WITH_CHANGES => ['defaultDay' => 6, 'defaultMonth' => 4, 'changes' => [['fromYear' => 2023, 'day' => 23, 'month' => 4]]],
+		};
+	}
+
+	/**
 	 * @return class-string<\App\Service\Algorithm\AlgorithmResolverInterface>
 	 */
 	public function resolverClass(): string
