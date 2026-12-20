@@ -110,6 +110,9 @@ class AgentIsolationTest extends WebTestCase
 			$server['HTTP_AUTHORIZATION'] = 'Bearer ' . $token;
 		}
 		$this->client->request($method, $path, server: $server, content: '{}');
+		// disableReboot() also skips the gc_collect_cycles() KernelBrowser runs on every reboot; without
+		// it the garbage of hundreds of requests piles up and a cold cache runs out of memory_limit.
+		gc_collect_cycles();
 		return $this->client->getResponse()->getStatusCode();
 	}
 

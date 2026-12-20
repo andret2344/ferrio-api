@@ -10,6 +10,9 @@
     <php>
         <ini name="display_errors" value="1"/>
         <ini name="error_reporting" value="-1"/>
+        <!-- The same budget locally and in CI, which always starts on a cold cache: a memory regression
+             fails CI instead of flaking on the first local run after a container rebuild. -->
+        <ini name="memory_limit" value="128M"/>
         <server name="APP_ENV" value="test" force="true"/>
         <server name="SHELL_VERBOSITY" value="-1"/>
         <server name="KERNEL_CLASS" value="App\Kernel" force="true"/>

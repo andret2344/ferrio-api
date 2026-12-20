@@ -17,3 +17,7 @@ paths:
 - SQLite has no MySQL collations and its LIKE folds only ASCII case. A test of a query that relies on
   `COLLATE utf8mb4_0900_ai_ci` calls `MysqlCollationTrait::emulateMysqlCollation()` in `setUp()`; it overrides
   SQLite's `like()` on the shared (DAMA) connection, so the folding stays for the rest of the run.
+- `phpunit.dist.xml` pins `memory_limit` to 128M, so CI (always a cold cache) has the local budget. A cold
+  `var/cache/test` costs ~30 MB more than a warm one: measure memory after `rm -rf var/cache/test`. A test that
+  calls `disableReboot()` and sends many requests runs `gc_collect_cycles()` after each, as `AgentIsolationTest`
+  does - the reboot it turned off is what normally collects them.
