@@ -6,6 +6,7 @@ use App\Entity\Country;
 use App\Entity\FixedHoliday;
 use App\Entity\FixedHolidayMetadata;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 
 class FixedHolidayRepository extends ServiceEntityRepository
@@ -17,58 +18,20 @@ class FixedHolidayRepository extends ServiceEntityRepository
 
 	public function findAt(string $language, int $day, int $month, bool $matureContent = false): array
 	{
-		return $this->createQueryBuilder('h')
-			->select([
-				'm.id',
-				'm.month',
-				'm.day',
-				'h.name',
-				'm.usual',
-				'h.description',
-				'h.url',
-				'h.aiGenerated',
-				'c.englishName AS countryName',
-				'c.isoCode AS countryCode',
-				'm.matureContent AS matureContent'
-			])
-			->join(FixedHolidayMetadata::class, 'm', 'ON', 'h.metadata = m.id')
-			->leftJoin(Country::class, 'c', 'ON', 'c.isoCode = m.country')
-			->where('h.language = :language')
+		return $this->publicRows($language, $matureContent)
 			->andWhere('m.day = :day')
 			->andWhere('m.month = :month')
-			->andWhere('m.matureContent IN (false, :matureContent)')
-			->setParameter('language', $language)
 			->setParameter('day', $day)
 			->setParameter('month', $month)
-			->setParameter('matureContent', $matureContent)
 			->getQuery()
 			->getResult();
 	}
 
 	public function findAllByLanguage(string $language, int $offset = 0, int $limit = 1_000_000, bool $matureContent = false, ?int $day = null, ?int $month = null, ?string $country = null): array
 	{
-		$qb = $this->createQueryBuilder('h')
-			->select([
-				'm.id',
-				'm.month',
-				'm.day',
-				'h.name',
-				'm.usual',
-				'h.description',
-				'h.url',
-				'h.aiGenerated',
-				'c.englishName AS countryName',
-				'c.isoCode AS countryCode',
-				'm.matureContent AS matureContent'
-			])
-			->join(FixedHolidayMetadata::class, 'm', 'ON', 'h.metadata = m.id')
-			->leftJoin(Country::class, 'c', 'ON', 'c.isoCode = m.country')
-			->where('h.language = :language')
-			->andWhere('m.matureContent IN (false, :matureContent)')
+		$qb = $this->publicRows($language, $matureContent)
 			->setFirstResult($offset)
 			->setMaxResults($limit)
-			->setParameter('language', $language)
-			->setParameter('matureContent', $matureContent)
 			->orderBy('m.month', 'ASC')
 			->addOrderBy('m.day', 'ASC');
 
@@ -87,5 +50,32 @@ class FixedHolidayRepository extends ServiceEntityRepository
 
 		return $qb->getQuery()
 			->getResult();
+	}
+
+	/**
+	 * The columns the public API serves for a fixed holiday in one language; mature content only when asked.
+	 */
+	private function publicRows(string $language, bool $matureContent): QueryBuilder
+	{
+		return $this->createQueryBuilder('h')
+			->select([
+				'm.id',
+				'm.month',
+				'm.day',
+				'h.name',
+				'm.usual',
+				'h.description',
+				'h.url',
+				'h.aiGenerated',
+				'c.englishName AS countryName',
+				'c.isoCode AS countryCode',
+				'm.matureContent AS matureContent'
+			])
+			->join(FixedHolidayMetadata::class, 'm', 'ON', 'h.metadata = m.id')
+			->leftJoin(Country::class, 'c', 'ON', 'c.isoCode = m.country')
+			->where('h.language = :language')
+			->andWhere('m.matureContent IN (false, :matureContent)')
+			->setParameter('language', $language)
+			->setParameter('matureContent', $matureContent);
 	}
 }

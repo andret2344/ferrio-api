@@ -66,8 +66,6 @@ class GenerateDescriptionController extends AbstractController
 		$data = JsonBody::of($request) ?? [];
 		$type = $data['type'] ?? 'description_pl';
 		$name = $data['name'] ?? null;
-		$language = $data['language'] ?? null;
-		$countryCode = $data['country'] ?? null;
 		$isPolish = !in_array($type, ['name', 'description'], true);
 
 		$date = $this->describeDate($data, $isPolish);
@@ -79,35 +77,67 @@ class GenerateDescriptionController extends AbstractController
 			return $this->json(['error' => 'Anthropic API key is not configured.'], 500);
 		}
 
-		$defaultLanguage = $isPolish ? 'polski' : 'English';
-		$internationalLabel = $isPolish ? 'międzynarodowy' : 'international';
-
-		$countryLabel = $internationalLabel;
-		if (is_string($countryCode) && $countryCode !== '' && $countryCode !== 'null') {
-			$country = $this->entityManager->getRepository(Country::class)->find($countryCode);
-			if ($country !== null) {
-				$countryLabel = $country->englishName;
-			}
+		$defaultLanguage = 'English';
+		if ($isPolish) {
+			$defaultLanguage = 'polski';
 		}
-
 		$vars = [
 			'{name}' => $name,
 			'{date}' => $date,
-			'{language}' => $language ?? $defaultLanguage,
-			'{country}' => $countryLabel,
+			'{language}' => $data['language'] ?? $defaultLanguage,
+			'{country}' => $this->countryLabel($data['country'] ?? null, $isPolish),
 		];
-
-		[$systemPrompt, $userPrompt, $maxTokens] = match ($type) {
-			'name' => [$this->loadPrompt('name_system', $vars), $this->loadPrompt('name_user', $vars), 2048],
-			'description' => [$this->loadPrompt('description_system', $vars), $this->loadPrompt('description_user', $vars), 4096],
-			default => [$this->loadPrompt('description_system_pl', $vars), $this->loadPrompt('description_user_pl', $vars), 4096],
-		};
+		[$systemPrompt, $userPrompt, $maxTokens] = $this->prompts($type, $vars);
 
 		// Sessions are files locked while open, so a session left open through the minutes Anthropic
 		// takes would stall every other request of the admin's browser. Nothing below reads it; the
 		// firewall reopens it briefly to store the token when the response goes out.
 		$request->getSession()->save();
 
+		$answer = $this->ask($systemPrompt, $userPrompt, $maxTokens);
+		if (isset($answer['error'])) {
+			return $this->json(['error' => $answer['error']], 502);
+		}
+		return $this->result($type, $answer['content'], $answer['search_results']);
+	}
+
+	/**
+	 * The holiday's country as the prompts name it, or "international" in the prompt's language.
+	 */
+	private function countryLabel(mixed $countryCode, bool $isPolish): string
+	{
+		if (is_string($countryCode) && $countryCode !== '' && $countryCode !== 'null') {
+			$country = $this->entityManager->getRepository(Country::class)->find($countryCode);
+			if ($country !== null) {
+				return $country->englishName;
+			}
+		}
+		if ($isPolish) {
+			return 'międzynarodowy';
+		}
+		return 'international';
+	}
+
+	/**
+	 * @param array<string, string> $vars
+	 * @return array{string, string, int} the system prompt, the user prompt and the token cap
+	 */
+	private function prompts(string $type, array $vars): array
+	{
+		return match ($type) {
+			'name' => [$this->loadPrompt('name_system', $vars), $this->loadPrompt('name_user', $vars), 2048],
+			'description' => [$this->loadPrompt('description_system', $vars), $this->loadPrompt('description_user', $vars), 4096],
+			default => [$this->loadPrompt('description_system_pl', $vars), $this->loadPrompt('description_user_pl', $vars), 4096],
+		};
+	}
+
+	/**
+	 * Asks the model, resuming a turn the server paused (`pause_turn`) a few times at most.
+	 *
+	 * @return array{content: list<array<string, mixed>>, search_results: array<string, mixed>}|array{error: string}
+	 */
+	private function ask(string $systemPrompt, string $userPrompt, int $maxTokens): array
+	{
 		$messages = [['role' => 'user', 'content' => $userPrompt]];
 		$searchResults = [];
 		for ($continuation = 0; ; $continuation++) {
@@ -130,14 +160,13 @@ class GenerateDescriptionController extends AbstractController
 			$result = $response->toArray(false);
 
 			if ($response->getStatusCode() !== 200) {
-				$error = $result['error']['message'] ?? 'Unknown API error';
-				return $this->json(['error' => $error], 502);
+				return ['error' => $result['error']['message'] ?? 'Unknown API error'];
 			}
 			// Collected from every response, as a resumed turn may not repeat the searches it paused after.
 			$searchResults += WebSearchResults::collect($result['content'] ?? []);
 
 			if (($result['stop_reason'] ?? null) !== 'pause_turn' || $continuation >= self::MAX_CONTINUATIONS) {
-				break;
+				return ['content' => $result['content'] ?? [], 'search_results' => $searchResults];
 			}
 			// The paused turn goes back as-is and the server resumes it; the list is rebuilt rather than
 			// appended to, so the roles keep alternating.
@@ -146,9 +175,17 @@ class GenerateDescriptionController extends AbstractController
 				['role' => 'assistant', 'content' => $result['content']],
 			];
 		}
+	}
 
-		$content = self::finalRun($result['content'] ?? []);
-		$text = trim(implode('', array_map(fn(array $block) => (string)($block['text'] ?? ''), $content)));
+	/**
+	 * The text of the model's last run, with the source and date note it gave for a description.
+	 *
+	 * @param list<array<string, mixed>> $content
+	 * @param array<string, mixed> $searchResults
+	 */
+	private function result(string $type, array $content, array $searchResults): JsonResponse
+	{
+		$text = trim(implode('', array_map(fn(array $block) => (string)($block['text'] ?? ''), self::finalRun($content))));
 
 		// A translated name has nowhere to keep a source; the link belongs to the description. Only the
 		// Polish description checks the date: it is one per holiday, so one check is enough.

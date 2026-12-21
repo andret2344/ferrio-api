@@ -65,98 +65,143 @@ class HolidayImportService
 	 */
 	public function submit(AgentAccount $agent, AgentProposal $proposal): SubmissionResult
 	{
-		$name = $proposal->name;
-		$day = $proposal->day;
-		$month = $proposal->month;
-		$country = $proposal->details->countryCode;
-		$answer = $proposal->conflictAnswer;
-
 		$now = new DateTimeImmutable();
-		$tokens = HolidayNameMatcher::tokens($name);
+		$tokens = HolidayNameMatcher::tokens($proposal->name);
 		$matching = $this->matchingTiles($tokens);
 		$tileCountries = $this->tileCountries(array_map(fn(HolidayImportCandidate $tile) => $tile->id, $matching));
 		['stored' => $stored, 'dateDiffers' => $dateDiffers] = $this->storedFor($proposal, $tokens);
 
-		$distinctFrom = null;
-		$linkTo = null;
-		$conflictWith = null;
-		$preferred = null;
-		if ($stored !== null && $country !== null && $stored->countryCode !== null && $stored->countryCode !== $country) {
-			// A tile already declared a different holiday from this one, for this country, takes the
-			// proposal without asking again - otherwise every agent would be asked the same question.
-			foreach ($matching as $tile) {
-				if ($tile->isDistinctFrom($stored->key()) && isset($tileCountries[$tile->id][$country])) {
-					$preferred = $tile;
-					break;
-				}
-			}
-			if ($preferred !== null) {
-				$distinctFrom = $stored->key();
-				$stored = null;
-			} else if ($answer === null) {
-				$this->record($agent, $proposal, SubmissionVerdict::CONFLICT, null, $now, $stored->key());
-				return new SubmissionResult(SubmissionVerdict::CONFLICT, $stored->name, null, $this->storedConflict($stored));
-			} else {
-				$conflictWith = $stored->key();
-				if ($answer->resolution === ConflictResolution::DISTINCT) {
-					$distinctFrom = $stored->key();
-					$stored = null;
-				} else {
-					// The tile carries another country than this holiday, so only a link makes the
-					// panel compare them.
-					$linkTo = $stored;
-				}
-			}
+		$route = $this->settleStoredCountry($agent, $proposal, $stored, $matching, $tileCountries, $now);
+		if ($route instanceof SubmissionResult) {
+			return $route;
 		}
 
-		if ($stored !== null && !$dateDiffers) {
-			$this->record($agent, $proposal, SubmissionVerdict::EXISTS, null, $now, $conflictWith);
-			return new SubmissionResult(SubmissionVerdict::EXISTS, $stored->name);
+		if ($route['stored'] !== null && !$dateDiffers) {
+			$this->record($agent, $proposal, SubmissionVerdict::EXISTS, null, $now, $route['conflictWith']);
+			return new SubmissionResult(SubmissionVerdict::EXISTS, $route['stored']->name);
 		}
 
 		if (self::bestMatch($tokens, $this->blacklistWithTokens()) !== null) {
-			$this->record($agent, $proposal, SubmissionVerdict::REJECTED, null, $now, $conflictWith);
+			$this->record($agent, $proposal, SubmissionVerdict::REJECTED, null, $now, $route['conflictWith']);
 			return new SubmissionResult(SubmissionVerdict::REJECTED);
 		}
 
-		$tile = $preferred;
+		$tile = $route['preferred'];
 		if ($tile === null && $matching !== []) {
-			$tile = $this->routeAmongTiles($matching, $tileCountries, $country);
-			if ($tile === null) {
-				// Every tile of that name carries only other countries.
-				$best = $matching[0];
-				if ($answer === null) {
-					$this->record($agent, $proposal, SubmissionVerdict::CONFLICT, null, $now, 'tile:' . $best->id);
-					return new SubmissionResult(SubmissionVerdict::CONFLICT, $best->name, null, [
-						'with' => 'proposal',
-						'name' => $best->name,
-						'countries' => $this->countryViews(array_keys($tileCountries[$best->id] ?? [])),
-					]);
-				}
-				$conflictWith ??= 'tile:' . $best->id;
-				if ($answer->resolution === ConflictResolution::SAME) {
-					$tile = $best;
-				}
+			$picked = $this->pickAmongTiles($agent, $proposal, $matching, $tileCountries, $route['conflictWith'], $now);
+			if ($picked instanceof SubmissionResult) {
+				return $picked;
 			}
+			['tile' => $tile, 'conflictWith' => $route['conflictWith']] = $picked;
 		}
 
+		return $this->land($agent, $proposal, $tile, $route, $now);
+	}
+
+	/**
+	 * A stored holiday of the name but of another country: the agent is asked whether it is the same
+	 * one, unless a tile already declared different from it for this country takes the proposal.
+	 *
+	 * @param list<HolidayImportCandidate> $matching
+	 * @param array<int, array<string, int>> $tileCountries
+	 * @return array{stored: ?HolidayCandidate, preferred: ?HolidayImportCandidate, distinctFrom: ?string, linkTo: ?HolidayCandidate, conflictWith: ?string}|SubmissionResult
+	 */
+	private function settleStoredCountry(
+		AgentAccount      $agent,
+		AgentProposal     $proposal,
+		?HolidayCandidate $stored,
+		array             $matching,
+		array             $tileCountries,
+		DateTimeImmutable $now
+	): array|SubmissionResult
+	{
+		$route = ['stored' => $stored, 'preferred' => null, 'distinctFrom' => null, 'linkTo' => null, 'conflictWith' => null];
+		$country = $proposal->details->countryCode;
+		if ($stored === null || $country === null || $stored->countryCode === null || $stored->countryCode === $country) {
+			return $route;
+		}
+		// A tile already declared a different holiday from this one, for this country, takes the
+		// proposal without asking again - otherwise every agent would be asked the same question.
+		foreach ($matching as $tile) {
+			if ($tile->isDistinctFrom($stored->key()) && isset($tileCountries[$tile->id][$country])) {
+				return [...$route, 'stored' => null, 'preferred' => $tile, 'distinctFrom' => $stored->key()];
+			}
+		}
+		$answer = $proposal->conflictAnswer;
+		if ($answer === null) {
+			$this->record($agent, $proposal, SubmissionVerdict::CONFLICT, null, $now, $stored->key());
+			return new SubmissionResult(SubmissionVerdict::CONFLICT, $stored->name, null, $this->storedConflict($stored));
+		}
+		$route['conflictWith'] = $stored->key();
+		if ($answer->resolution === ConflictResolution::DISTINCT) {
+			return [...$route, 'stored' => null, 'distinctFrom' => $stored->key()];
+		}
+		// The tile carries another country than this holiday, so only a link makes the panel compare them.
+		return [...$route, 'linkTo' => $stored];
+	}
+
+	/**
+	 * The tile of the name that takes the proposal. When every one carries only other countries, the
+	 * agent is asked; answered "distinct", no tile takes it and a new one is made.
+	 *
+	 * @param non-empty-list<HolidayImportCandidate> $matching
+	 * @param array<int, array<string, int>> $tileCountries
+	 * @return array{tile: ?HolidayImportCandidate, conflictWith: ?string}|SubmissionResult
+	 */
+	private function pickAmongTiles(
+		AgentAccount      $agent,
+		AgentProposal     $proposal,
+		array             $matching,
+		array             $tileCountries,
+		?string           $conflictWith,
+		DateTimeImmutable $now
+	): array|SubmissionResult
+	{
+		$tile = $this->routeAmongTiles($matching, $tileCountries, $proposal->details->countryCode);
+		if ($tile !== null) {
+			return ['tile' => $tile, 'conflictWith' => $conflictWith];
+		}
+		$best = $matching[0];
+		$answer = $proposal->conflictAnswer;
+		if ($answer === null) {
+			$this->record($agent, $proposal, SubmissionVerdict::CONFLICT, null, $now, 'tile:' . $best->id);
+			return new SubmissionResult(SubmissionVerdict::CONFLICT, $best->name, null, [
+				'with' => 'proposal',
+				'name' => $best->name,
+				'countries' => $this->countryViews(array_keys($tileCountries[$best->id] ?? [])),
+			]);
+		}
+		$conflictWith ??= 'tile:' . $best->id;
+		if ($answer->resolution === ConflictResolution::SAME) {
+			return ['tile' => $best, 'conflictWith' => $conflictWith];
+		}
+		return ['tile' => null, 'conflictWith' => $conflictWith];
+	}
+
+	/**
+	 * Puts the proposal on its tile - a new one when none took it - and records the submission.
+	 *
+	 * @param array{distinctFrom: ?string, linkTo: ?HolidayCandidate, conflictWith: ?string} $route
+	 */
+	private function land(AgentAccount $agent, AgentProposal $proposal, ?HolidayImportCandidate $tile, array $route, DateTimeImmutable $now): SubmissionResult
+	{
 		$verdict = SubmissionVerdict::JOINED;
 		if ($tile === null) {
-			$tile = new HolidayImportCandidate($name, $now);
+			$tile = new HolidayImportCandidate($proposal->name, $now);
 			$this->entityManager->persist($tile);
 			$this->entityManager->flush();
 			$verdict = SubmissionVerdict::CREATED;
 		}
-		if ($distinctFrom !== null) {
-			$tile->markDistinctFrom($distinctFrom);
+		if ($route['distinctFrom'] !== null) {
+			$tile->markDistinctFrom($route['distinctFrom']);
 		}
-		if ($linkTo !== null) {
-			$tile->link($linkTo->kind, $linkTo->metadataId);
+		if ($route['linkTo'] !== null) {
+			$tile->link($route['linkTo']->kind, $route['linkTo']->metadataId);
 		}
-		if (!$this->hasContributedDate($agent, $tile, $day, $month)) {
-			$tile->addDate($day, $month);
+		if (!$this->hasContributedDate($agent, $tile, $proposal->day, $proposal->month)) {
+			$tile->addDate($proposal->day, $proposal->month);
 		}
-		$submission = $this->record($agent, $proposal, $verdict, $tile->id, $now, $conflictWith);
+		$submission = $this->record($agent, $proposal, $verdict, $tile->id, $now, $route['conflictWith']);
 
 		$matchedName = null;
 		if ($verdict === SubmissionVerdict::JOINED) {

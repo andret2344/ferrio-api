@@ -3,12 +3,16 @@
 namespace App\Controller;
 
 use App\Entity\Category;
+use App\Entity\Country;
+use App\Entity\FixedHoliday;
 use App\Entity\FixedHolidayMetadata;
+use App\Entity\FloatingHoliday;
 use App\Entity\FloatingHolidayMetadata;
 use App\Entity\Language;
 use App\Enum\Algorithm;
 use App\Enum\HolidayKind;
 use App\Handler\CountryLookupTrait;
+use App\Http\InvalidPayload;
 use App\Http\JsonBody;
 use App\Service\HolidayRemover;
 use Doctrine\Common\Collections\ArrayCollection;
@@ -34,120 +38,26 @@ class AdminApiController extends AbstractController
 	public function createHoliday(Request $request, HolidayKind $kind): JsonResponse
 	{
 		$data = JsonBody::of($request);
-		if ($data === null) {
-			return new JsonResponse(['success' => false, 'errors' => ['Invalid JSON body.']], Response::HTTP_BAD_REQUEST);
+		$refused = $this->refuse($data);
+		if ($refused !== null) {
+			return $refused;
 		}
-		if (!$this->isCsrfTokenValid('holiday_save', (string)($data['_token'] ?? ''))) {
-			return new JsonResponse(['success' => false, 'errors' => ['Invalid CSRF token.']], Response::HTTP_BAD_REQUEST);
-		}
-
-		$source = $data['source'] ?? null;
-		if (!is_array($source)) {
-			return new JsonResponse(['success' => false, 'errors' => ['Missing source payload.']], Response::HTTP_BAD_REQUEST);
-		}
-		$sourceName = trim((string)($source['name'] ?? ''));
-		if ($sourceName === '') {
-			return new JsonResponse(['success' => false, 'errors' => ['Source name (Polish) cannot be empty.']], Response::HTTP_BAD_REQUEST);
-		}
-		$sourceDescription = $source['description'] ?? null;
-		if ($sourceDescription !== null) {
-			$sourceDescription = (string)$sourceDescription;
-		}
-		$sourceAiGenerated = !empty($source['ai_generated']);
-		$sourceUrl = trim((string)($source['url'] ?? ''));
-
-		$polish = $this->entityManager->getRepository(Language::class)
-			->findOneBy(['code' => Language::DEFAULT_CODE]);
+		$polish = $this->entityManager->getRepository(Language::class)->find(Language::DEFAULT_CODE);
 		if ($polish === null) {
-			return new JsonResponse(['success' => false, 'errors' => ['Polish language row missing.']], Response::HTTP_INTERNAL_SERVER_ERROR);
+			return $this->errors(['Polish language row missing.'], Response::HTTP_INTERNAL_SERVER_ERROR);
 		}
-
-		$meta = $data['metadata'] ?? [];
-		$country = $this->getCountry($meta['country'] ?? null);
-		$mature = !empty($meta['mature']);
+		try {
+			$form = $this->form($kind, $data);
+		} catch (InvalidPayload $invalid) {
+			return $this->errors($invalid->errors);
+		}
 
 		if ($kind === HolidayKind::FIXED) {
-			$month = filter_var($meta['month'] ?? null, FILTER_VALIDATE_INT);
-			$day = filter_var($meta['day'] ?? null, FILTER_VALIDATE_INT);
-			if ($month === false || $month < 1 || $month > 12) {
-				return new JsonResponse(['success' => false, 'errors' => ['Month must be between 1 and 12.']], Response::HTTP_BAD_REQUEST);
-			}
-			if ($day === false || $day < 1 || $day > 31) {
-				return new JsonResponse(['success' => false, 'errors' => ['Day must be between 1 and 31.']], Response::HTTP_BAD_REQUEST);
-			}
-			$metadata = new FixedHolidayMetadata($month, $day, false, $country, [], $mature);
+			$metadata = new FixedHolidayMetadata($form['date']['month'], $form['date']['day'], false, null, [], false);
 		} else {
-			$algorithm = Algorithm::tryFrom((string)($meta['algorithm'] ?? ''));
-			if ($algorithm === null) {
-				return new JsonResponse(['success' => false, 'errors' => ['Invalid algorithm.']], Response::HTTP_BAD_REQUEST);
-			}
-			$argsString = null;
-			$rawArgs = $meta['algorithm_args'] ?? null;
-			if ($rawArgs !== null && !(is_string($rawArgs) && trim($rawArgs) === '')) {
-				if (!is_string($rawArgs)) {
-					return new JsonResponse(['success' => false, 'errors' => ['Algorithm args must be sent as a raw JSON string.']], Response::HTTP_BAD_REQUEST);
-				}
-				$argsString = trim($rawArgs);
-				$decoded = json_decode($argsString, true);
-				if (!is_array($decoded) || array_is_list($decoded)) {
-					return new JsonResponse(['success' => false, 'errors' => ['Algorithm args must be a JSON object.']], Response::HTTP_BAD_REQUEST);
-				}
-			}
-			$metadata = new FloatingHolidayMetadata(false, $country, [], null, '[]', $mature, $algorithm, $argsString);
+			$metadata = new FloatingHolidayMetadata(false, null, [], null, '[]', false, $form['algorithm']['algorithm'], $form['algorithm']['args']);
 		}
-
-		$tagIds = array_values(array_filter(array_map('intval', $meta['tags'] ?? []), fn(int $v) => $v > 0));
-		if ($tagIds !== []) {
-			$categories = $this->entityManager->getRepository(Category::class)
-				->findBy(['id' => $tagIds]);
-			$metadata->categories = new ArrayCollection($categories);
-		}
-
-		$this->entityManager->persist($metadata);
-
-		$polishHoliday = $kind->newHoliday($polish, $metadata, $sourceName, $sourceDescription, $sourceUrl);
-		$polishHoliday->aiGenerated = $sourceAiGenerated;
-		$this->entityManager->persist($polishHoliday);
-
-		$languageRepo = $this->entityManager->getRepository(Language::class);
-		$translations = $data['translations'] ?? [];
-		if (!is_array($translations)) {
-			$translations = [];
-		}
-		$errors = [];
-		foreach ($translations as $code => $entry) {
-			if (!is_string($code) || $code === Language::DEFAULT_CODE) {
-				$errors[] = sprintf('Invalid language code "%s".', (string)$code);
-				continue;
-			}
-			if (!is_array($entry)) {
-				$errors[] = sprintf('Invalid payload for language "%s".', $code);
-				continue;
-			}
-			$language = $languageRepo->findOneBy(['code' => $code]);
-			if ($language === null) {
-				$errors[] = sprintf('Unknown language "%s".', $code);
-				continue;
-			}
-			$name = trim((string)($entry['name'] ?? ''));
-			$description = $entry['description'] ?? null;
-			if ($description !== null) {
-				$description = (string)$description;
-			}
-			$url = trim((string)($entry['url'] ?? ''));
-			if ($name === '' && (string)$description === '') {
-				continue;
-			}
-			$holiday = $kind->newHoliday($language, $metadata, $name, $description, $url);
-			$holiday->aiGenerated = !empty($entry['ai_generated']);
-			$this->entityManager->persist($holiday);
-		}
-
-		if ($errors !== []) {
-			return new JsonResponse(['success' => false, 'errors' => $errors], Response::HTTP_BAD_REQUEST);
-		}
-
-		$this->entityManager->flush();
+		$this->write($kind, $metadata, $polish, $form);
 
 		return new JsonResponse([
 			'success' => true,
@@ -160,108 +70,184 @@ class AdminApiController extends AbstractController
 	public function saveHoliday(Request $request, HolidayKind $kind, int $id): JsonResponse
 	{
 		$data = JsonBody::of($request);
-		if ($data === null) {
-			return new JsonResponse(['success' => false, 'errors' => ['Invalid JSON body.']], Response::HTTP_BAD_REQUEST);
+		$refused = $this->refuse($data);
+		if ($refused !== null) {
+			return $refused;
 		}
-
-		if (!$this->isCsrfTokenValid('holiday_save', (string)($data['_token'] ?? ''))) {
-			return new JsonResponse(['success' => false, 'errors' => ['Invalid CSRF token.']], Response::HTTP_BAD_REQUEST);
-		}
-
-		$metadataClass = $kind->metadataClass();
-		$holidayClass = $kind->holidayClass();
-
-		$metadata = $this->entityManager->getRepository($metadataClass)
-			->find($id);
+		$metadata = $this->entityManager->getRepository($kind->metadataClass())->find($id);
 		if ($metadata === null) {
-			return new JsonResponse(['success' => false, 'errors' => ['Holiday not found.']], Response::HTTP_NOT_FOUND);
+			return $this->errors(['Holiday not found.'], Response::HTTP_NOT_FOUND);
+		}
+		$polish = $this->entityManager->getRepository(Language::class)->find(Language::DEFAULT_CODE);
+		if ($polish === null) {
+			return $this->errors(['Polish language row missing.'], Response::HTTP_INTERNAL_SERVER_ERROR);
+		}
+		try {
+			$form = $this->form($kind, $data);
+		} catch (InvalidPayload $invalid) {
+			return $this->errors($invalid->errors);
 		}
 
-		$languageRepo = $this->entityManager->getRepository(Language::class);
-		$holidayRepo = $this->entityManager->getRepository($holidayClass);
+		$this->write($kind, $metadata, $polish, $form);
 
+		return new JsonResponse(['success' => true]);
+	}
+
+	/**
+	 * A body that is no JSON object, or one without the form's CSRF token.
+	 *
+	 * @param array<mixed>|null $data
+	 */
+	private function refuse(?array $data): ?JsonResponse
+	{
+		if ($data === null) {
+			return $this->errors(['Invalid JSON body.']);
+		}
+		if (!$this->isCsrfTokenValid('holiday_save', (string)($data['_token'] ?? ''))) {
+			return $this->errors(['Invalid CSRF token.']);
+		}
+		return null;
+	}
+
+	/**
+	 * @param list<string> $errors
+	 */
+	private function errors(array $errors, int $status = Response::HTTP_BAD_REQUEST): JsonResponse
+	{
+		return new JsonResponse(['success' => false, 'errors' => $errors], $status);
+	}
+
+	/**
+	 * The whole form, checked before anything is changed: the Polish source, the date or algorithm,
+	 * country, mature flag, tags and the translations.
+	 *
+	 * @param array<mixed> $data
+	 * @return array{source: array{name: string, description: ?string, url: string, ai_generated: bool}, date: array{day: int, month: int}|null, algorithm: array{algorithm: Algorithm, args: ?string}|null, country: ?Country, mature: bool, tags: list<Category>, translations: array<string, array{language: Language, name: string, description: ?string, url: string, ai_generated: bool}>}
+	 * @throws InvalidPayload
+	 */
+	private function form(HolidayKind $kind, array $data): array
+	{
 		$source = $data['source'] ?? null;
 		if (!is_array($source)) {
-			return new JsonResponse(['success' => false, 'errors' => ['Missing source payload.']], Response::HTTP_BAD_REQUEST);
+			throw InvalidPayload::because('Missing source payload.');
 		}
-		$sourceName = trim((string)($source['name'] ?? ''));
-		if ($sourceName === '') {
-			return new JsonResponse(['success' => false, 'errors' => ['Source name (Polish) cannot be empty.']], Response::HTTP_BAD_REQUEST);
+		$sourceEntry = self::entry($source);
+		if ($sourceEntry['name'] === '') {
+			throw InvalidPayload::because('Source name (Polish) cannot be empty.');
 		}
-		$sourceDescription = $source['description'] ?? null;
-		if ($sourceDescription !== null) {
-			$sourceDescription = (string)$sourceDescription;
-		}
-		$sourceAiGenerated = !empty($source['ai_generated']);
-		$sourceUrl = trim((string)($source['url'] ?? ''));
-
-		$polish = $languageRepo->findOneBy(['code' => Language::DEFAULT_CODE]);
-		if ($polish === null) {
-			return new JsonResponse(['success' => false, 'errors' => ['Polish language row missing.']], Response::HTTP_INTERNAL_SERVER_ERROR);
-		}
-		$polishHoliday = $holidayRepo->findOneBy(['metadata' => $id, 'language' => Language::DEFAULT_CODE]);
-		if ($polishHoliday === null) {
-			$polishHoliday = $kind->newHoliday($polish, $metadata, $sourceName, $sourceDescription, $sourceUrl);
-		} else {
-			$polishHoliday->name = $sourceName;
-			$polishHoliday->description = $sourceDescription;
-			$polishHoliday->url = $sourceUrl;
-		}
-		$polishHoliday->aiGenerated = $sourceAiGenerated;
-		$this->entityManager->persist($polishHoliday);
-
 		$meta = $data['metadata'] ?? [];
-		$metadata->matureContent = !empty($meta['mature']);
-		$metadata->country = $this->getCountry($meta['country'] ?? null);
+		$date = null;
+		$algorithm = null;
 		if ($kind === HolidayKind::FIXED) {
-			/** @var FixedHolidayMetadata $metadata */
-			$month = filter_var($meta['month'] ?? null, FILTER_VALIDATE_INT);
-			$day = filter_var($meta['day'] ?? null, FILTER_VALIDATE_INT);
-			if ($month === false || $month < 1 || $month > 12) {
-				return new JsonResponse(['success' => false, 'errors' => ['Month must be between 1 and 12.']], Response::HTTP_BAD_REQUEST);
-			}
-			if ($day === false || $day < 1 || $day > 31) {
-				return new JsonResponse(['success' => false, 'errors' => ['Day must be between 1 and 31.']], Response::HTTP_BAD_REQUEST);
-			}
-			$metadata->month = $month;
-			$metadata->day = $day;
+			$date = self::date($meta);
 		} else {
-			/** @var FloatingHolidayMetadata $metadata */
-			$algorithm = Algorithm::tryFrom((string)($meta['algorithm'] ?? ''));
-			if ($algorithm === null) {
-				return new JsonResponse(['success' => false, 'errors' => ['Invalid algorithm.']], Response::HTTP_BAD_REQUEST);
-			}
-			$metadata->algorithm = $algorithm;
-
-			$rawArgs = $meta['algorithm_args'] ?? null;
-			if ($rawArgs === null || (is_string($rawArgs) && trim($rawArgs) === '')) {
-				$metadata->algorithmArgs = null;
-			} else {
-				if (!is_string($rawArgs)) {
-					return new JsonResponse(['success' => false, 'errors' => ['Algorithm args must be sent as a raw JSON string.']], Response::HTTP_BAD_REQUEST);
-				}
-				$argsString = trim($rawArgs);
-				$decoded = json_decode($argsString, true);
-				if (!is_array($decoded) || array_is_list($decoded)) {
-					return new JsonResponse(['success' => false, 'errors' => ['Algorithm args must be a JSON object.']], Response::HTTP_BAD_REQUEST);
-				}
-				$metadata->algorithmArgs = $argsString;
-			}
+			$algorithm = self::algorithm($meta);
 		}
+		return [
+			'source' => $sourceEntry,
+			'date' => $date,
+			'algorithm' => $algorithm,
+			'country' => $this->getCountry($meta['country'] ?? null),
+			'mature' => !empty($meta['mature']),
+			'tags' => $this->tags($meta['tags'] ?? []),
+			'translations' => $this->translations($data['translations'] ?? []),
+		];
+	}
 
-		$tagIds = array_values(array_filter(array_map('intval', $meta['tags'] ?? []), fn(int $v) => $v > 0));
-		$categories = $tagIds === []
-			? []
-			: $this->entityManager->getRepository(Category::class)
-				->findBy(['id' => $tagIds]);
-		$metadata->categories = new ArrayCollection($categories);
-
-		$translations = $data['translations'] ?? [];
-		if (!is_array($translations)) {
-			$translations = [];
+	/**
+	 * @param array<mixed> $raw
+	 * @return array{name: string, description: ?string, url: string, ai_generated: bool}
+	 */
+	private static function entry(array $raw): array
+	{
+		$description = $raw['description'] ?? null;
+		if ($description !== null) {
+			$description = (string)$description;
 		}
+		return [
+			'name' => trim((string)($raw['name'] ?? '')),
+			'description' => $description,
+			'url' => trim((string)($raw['url'] ?? '')),
+			'ai_generated' => !empty($raw['ai_generated']),
+		];
+	}
+
+	/**
+	 * @param array<mixed> $meta
+	 * @return array{day: int, month: int}
+	 * @throws InvalidPayload
+	 */
+	private static function date(array $meta): array
+	{
+		$month = filter_var($meta['month'] ?? null, FILTER_VALIDATE_INT);
+		$day = filter_var($meta['day'] ?? null, FILTER_VALIDATE_INT);
+		if ($month === false || $month < 1 || $month > 12) {
+			throw InvalidPayload::because('Month must be between 1 and 12.');
+		}
+		if ($day === false || $day < 1 || $day > 31) {
+			throw InvalidPayload::because('Day must be between 1 and 31.');
+		}
+		return ['day' => $day, 'month' => $month];
+	}
+
+	/**
+	 * The algorithm and its args, a JSON object kept as the admin typed it; blank args are none.
+	 *
+	 * @param array<mixed> $meta
+	 * @return array{algorithm: Algorithm, args: ?string}
+	 * @throws InvalidPayload
+	 */
+	private static function algorithm(array $meta): array
+	{
+		$algorithm = Algorithm::tryFrom((string)($meta['algorithm'] ?? ''));
+		if ($algorithm === null) {
+			throw InvalidPayload::because('Invalid algorithm.');
+		}
+		$rawArgs = $meta['algorithm_args'] ?? null;
+		if ($rawArgs === null || (is_string($rawArgs) && trim($rawArgs) === '')) {
+			return ['algorithm' => $algorithm, 'args' => null];
+		}
+		if (!is_string($rawArgs)) {
+			throw InvalidPayload::because('Algorithm args must be sent as a raw JSON string.');
+		}
+		$args = trim($rawArgs);
+		$decoded = json_decode($args, true);
+		if (!is_array($decoded) || array_is_list($decoded)) {
+			throw InvalidPayload::because('Algorithm args must be a JSON object.');
+		}
+		return ['algorithm' => $algorithm, 'args' => $args];
+	}
+
+	/**
+	 * @param array<mixed> $ids
+	 * @return list<Category>
+	 */
+	private function tags(array $ids): array
+	{
+		$tagIds = array_map('intval', $ids)
+			|> (fn(array $all) => array_filter($all, fn(int $id) => $id > 0))
+			|> array_values(...);
+		if ($tagIds === []) {
+			return [];
+		}
+		return $this->entityManager->getRepository(Category::class)->findBy(['id' => $tagIds]);
+	}
+
+	/**
+	 * Every translation keyed by language code; all the bad ones are reported together.
+	 *
+	 * @return array<string, array{language: Language, name: string, description: ?string, url: string, ai_generated: bool}>
+	 * @throws InvalidPayload
+	 */
+	private function translations(mixed $raw): array
+	{
+		if (!is_array($raw)) {
+			return [];
+		}
+		$languages = $this->entityManager->getRepository(Language::class);
+		$translations = [];
 		$errors = [];
-		foreach ($translations as $code => $entry) {
+		foreach ($raw as $code => $entry) {
 			if (!is_string($code) || $code === Language::DEFAULT_CODE) {
 				$errors[] = sprintf('Invalid language code "%s".', (string)$code);
 				continue;
@@ -270,43 +256,77 @@ class AdminApiController extends AbstractController
 				$errors[] = sprintf('Invalid payload for language "%s".', $code);
 				continue;
 			}
-			$language = $languageRepo->findOneBy(['code' => $code]);
+			$language = $languages->find($code);
 			if ($language === null) {
 				$errors[] = sprintf('Unknown language "%s".', $code);
 				continue;
 			}
-			$name = trim((string)($entry['name'] ?? ''));
-			$description = $entry['description'] ?? null;
-			if ($description !== null) {
-				$description = (string)$description;
-			}
-			$url = trim((string)($entry['url'] ?? ''));
+			$translations[$code] = ['language' => $language, ...self::entry($entry)];
+		}
+		if ($errors !== []) {
+			throw new InvalidPayload($errors);
+		}
+		return $translations;
+	}
 
-			$holiday = $holidayRepo->findOneBy(['metadata' => $id, 'language' => $code]);
-			if ($name === '' && (string)$description === '') {
-				if ($holiday !== null) {
-					$this->entityManager->remove($holiday);
+	/**
+	 * Stores a checked form: the metadata, the Polish row, and each translation - one emptied of both
+	 * name and description is removed.
+	 *
+	 * @param array<string, mixed> $form from form()
+	 */
+	private function write(HolidayKind $kind, FixedHolidayMetadata|FloatingHolidayMetadata $metadata, Language $polish, array $form): void
+	{
+		if ($metadata instanceof FixedHolidayMetadata) {
+			$metadata->day = $form['date']['day'];
+			$metadata->month = $form['date']['month'];
+		} else {
+			$metadata->algorithm = $form['algorithm']['algorithm'];
+			$metadata->algorithmArgs = $form['algorithm']['args'];
+		}
+		$metadata->country = $form['country'];
+		$metadata->matureContent = $form['mature'];
+		$metadata->categories = new ArrayCollection($form['tags']);
+		$this->entityManager->persist($metadata);
+
+		$rows = [];
+		foreach ($metadata->holidays as $holiday) {
+			$rows[$holiday->language->code] = $holiday;
+		}
+		$this->writeName($kind, $metadata, $polish, $rows[Language::DEFAULT_CODE] ?? null, $form['source']);
+		foreach ($form['translations'] as $code => $entry) {
+			$row = $rows[$code] ?? null;
+			if ($entry['name'] === '' && (string)$entry['description'] === '') {
+				if ($row !== null) {
+					$this->entityManager->remove($row);
 				}
 				continue;
 			}
-			if ($holiday === null) {
-				$holiday = $kind->newHoliday($language, $metadata, $name, $description, $url);
-			} else {
-				$holiday->name = $name;
-				$holiday->description = $description;
-				$holiday->url = $url;
-			}
-			$holiday->aiGenerated = !empty($entry['ai_generated']);
-			$this->entityManager->persist($holiday);
+			$this->writeName($kind, $metadata, $entry['language'], $row, $entry);
 		}
-
-		if ($errors !== []) {
-			return new JsonResponse(['success' => false, 'errors' => $errors], Response::HTTP_BAD_REQUEST);
-		}
-
 		$this->entityManager->flush();
+	}
 
-		return new JsonResponse(['success' => true]);
+	/**
+	 * @param array{name: string, description: ?string, url: string, ai_generated: bool} $entry
+	 */
+	private function writeName(
+		HolidayKind                                  $kind,
+		FixedHolidayMetadata|FloatingHolidayMetadata $metadata,
+		Language                                     $language,
+		FixedHoliday|FloatingHoliday|null            $row,
+		array                                        $entry
+	): void
+	{
+		if ($row === null) {
+			$row = $kind->newHoliday($language, $metadata, $entry['name'], $entry['description'], $entry['url']);
+		} else {
+			$row->name = $entry['name'];
+			$row->description = $entry['description'];
+			$row->url = $entry['url'];
+		}
+		$row->aiGenerated = $entry['ai_generated'];
+		$this->entityManager->persist($row);
 	}
 
 	#[Route('/holiday/{kind<fixed|floating>}/{id<\d+>}/delete', name: 'holiday_delete', methods: ['POST'])]
