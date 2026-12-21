@@ -67,18 +67,18 @@ class HolidayDiffService
 			}
 		}
 		if ($best === null || $bestScore < HolidayNameMatcher::CANDIDATE_THRESHOLD) {
-			return new HolidayDiffRow($holiday, HolidayDiffStatus::MISSING, null, $bestScore);
+			return new HolidayDiffRow($holiday, HolidayDiffStatus::MISSING);
 		}
 		if ($bestScore < HolidayNameMatcher::MATCH_THRESHOLD) {
-			return new HolidayDiffRow($holiday, HolidayDiffStatus::AMBIGUOUS, $best, $bestScore);
+			return new HolidayDiffRow($holiday, HolidayDiffStatus::AMBIGUOUS, $best);
 		}
 		if ($best->kind === 'floating') {
-			return new HolidayDiffRow($holiday, HolidayDiffStatus::FLOATING_MATCH, $best, $bestScore);
+			return new HolidayDiffRow($holiday, HolidayDiffStatus::FLOATING_MATCH, $best);
 		}
 		if ($this->dateMatches($best, $holiday)) {
-			return new HolidayDiffRow($holiday, HolidayDiffStatus::EXACT, $best, $bestScore);
+			return new HolidayDiffRow($holiday, HolidayDiffStatus::EXACT, $best);
 		}
-		return new HolidayDiffRow($holiday, HolidayDiffStatus::DATE_MISMATCH, $best, $bestScore);
+		return new HolidayDiffRow($holiday, HolidayDiffStatus::DATE_MISMATCH, $best);
 	}
 
 	private function dateMatches(HolidayCandidate $candidate, DatedName $holiday): bool

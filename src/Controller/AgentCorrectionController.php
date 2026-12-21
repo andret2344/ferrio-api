@@ -10,6 +10,8 @@ use App\Entity\HolidayCorrection;
 use App\Entity\HolidayCorrectionItem;
 use App\Enum\CorrectionItemStatus;
 use App\Enum\CorrectionVerdict;
+use App\Enum\HolidayKind;
+use App\Http\JsonBody;
 use App\Service\Agent\AgentQuota;
 use App\Service\Correction\CorrectionException;
 use App\Service\Correction\CorrectionService;
@@ -66,8 +68,8 @@ class AgentCorrectionController extends AbstractController
 	public function submit(Request $request): JsonResponse
 	{
 		$agent = $this->agent();
-		$payload = json_decode($request->getContent(), true);
-		if (!is_array($payload)) {
+		$payload = JsonBody::of($request);
+		if ($payload === null) {
 			return $this->json(['error' => 'The body must be a JSON object.'], Response::HTTP_BAD_REQUEST);
 		}
 		try {
@@ -176,7 +178,7 @@ class AgentCorrectionController extends AbstractController
 	private function ownWaiting(AgentAccount $agent, FixedHolidayMetadata|FloatingHolidayMetadata $metadata): ?int
 	{
 		foreach ($this->corrections->waiting($agent) as $correction) {
-			if ($correction->kind === HolidayState::kindOf($metadata) && $correction->metadataId === $metadata->id) {
+			if ($correction->kind === HolidayKind::of($metadata)->value && $correction->metadataId === $metadata->id) {
 				return $correction->id;
 			}
 		}

@@ -14,6 +14,7 @@ use App\Entity\FloatingHolidaySuggestion;
 use App\Entity\Language;
 use App\Entity\ReportState;
 use App\Enum\Algorithm;
+use App\Enum\HolidayKind;
 use App\Enum\ReportKind;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -99,11 +100,6 @@ class AdminMetricsService
 		return $this->translationCounts = $counts;
 	}
 
-	public function translationTotal(): int
-	{
-		return $this->translationCountsByLanguage()[Language::DEFAULT_CODE] ?? 0;
-	}
-
 	/**
 	 * @return array{fixed: array<string, int>, floating: array<string, int>} per-kind map of language code => translated holiday count
 	 */
@@ -113,15 +109,15 @@ class AdminMetricsService
 			return $this->translationCountsByKind;
 		}
 		$result = ['fixed' => [], 'floating' => []];
-		foreach (['fixed' => FixedHoliday::class, 'floating' => FloatingHoliday::class] as $kind => $entityClass) {
+		foreach (HolidayKind::cases() as $kind) {
 			$rows = $this->entityManager->createQueryBuilder()
 				->select('IDENTITY(h.language) AS code', 'COUNT(h.name) AS cnt')
-				->from($entityClass, 'h')
+				->from($kind->holidayClass(), 'h')
 				->groupBy('h.language')
 				->getQuery()
 				->getResult();
 			foreach ($rows as $row) {
-				$result[$kind][$row['code']] = (int)$row['cnt'];
+				$result[$kind->value][$row['code']] = (int)$row['cnt'];
 			}
 		}
 		return $this->translationCountsByKind = $result;

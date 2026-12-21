@@ -11,7 +11,9 @@ use App\Entity\HolidayImportCandidate;
 use App\Entity\HolidayImportSubmission;
 use App\Entity\Language;
 use App\Enum\BlacklistReason;
+use App\Enum\HolidayKind;
 use App\Enum\ImportCandidateStatus;
+use App\Http\JsonBody;
 use App\Service\Import\HolidayImportService;
 use App\Service\Import\HolidayVerifier;
 use DateTimeImmutable;
@@ -181,7 +183,7 @@ class AdminImportController extends AbstractController
 		}
 		$kind = (string)($data['kind'] ?? '');
 		$metadataId = filter_var($data['metadata_id'] ?? null, FILTER_VALIDATE_INT);
-		if (!in_array($kind, ['fixed', 'floating'], true) || $metadataId === false) {
+		if (HolidayKind::tryFrom($kind) === null || $metadataId === false) {
 			return $this->json(['error' => 'Pick a stored holiday.'], 400);
 		}
 		try {
@@ -240,10 +242,7 @@ class AdminImportController extends AbstractController
 	 */
 	private function payload(Request $request): ?array
 	{
-		$data = json_decode($request->getContent(), true);
-		if (!is_array($data)) {
-			$data = [];
-		}
+		$data = JsonBody::of($request) ?? [];
 		if (!$this->isCsrfTokenValid(self::CSRF_TOKEN_ID, (string)($data['_token'] ?? ''))) {
 			return null;
 		}
@@ -419,7 +418,7 @@ class AdminImportController extends AbstractController
 			$holiday = $stored[$key] ?? null;
 			if ($holiday !== null && (isset($answered[$key]) || self::isOfOtherCountry($holiday, $countries))) {
 				$elsewhere[$key] = $holiday;
-			} elseif ($holiday !== null) {
+			} else if ($holiday !== null) {
 				$distinctFrom[] = self::storedView($holiday, $countryNames);
 			} else {
 				[$kind, $metadataId] = explode(':', $key, 2);

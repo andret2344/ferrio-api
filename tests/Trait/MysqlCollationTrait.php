@@ -59,9 +59,9 @@ trait MysqlCollationTrait
 			if ($escape !== null && $character === $escape && $index + 1 < $count) {
 				$index++;
 				$regex .= preg_quote($characters[$index], '/');
-			} elseif ($character === '%') {
+			} else if ($character === '%') {
 				$regex .= '.*';
-			} elseif ($character === '_') {
+			} else if ($character === '_') {
 				$regex .= '.';
 			} else {
 				$regex .= preg_quote($character, '/');

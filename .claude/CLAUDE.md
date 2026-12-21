@@ -85,6 +85,9 @@ Breaking one of these is a bug, whatever the tests say:
 ## Single authorities
 
 - `HolidayNameMatcher` - every "is this the same holiday?" check; never compare holiday names as exact text.
+- `HolidayKind` - fixed or floating and the entity classes of each; never switch classes on a `'fixed'` string.
+  DTOs and stored columns keep the plain value.
+- `JsonBody::of` - a request's JSON body; each endpoint keeps its own error shape for a bad one.
 - `Algorithm` enum + `AlgorithmResolver` - floating-holiday dates in v3; each case has a resolver and a `label()`.
 - `ApiHitCounter::isCountable` - what counts as API traffic.
 - `Country::normalizeCode` - ISO country code normalization.

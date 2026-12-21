@@ -2,6 +2,7 @@
 
 namespace App\Controller;
 
+use App\Http\JsonBody;
 use App\Service\AdminUserService;
 use App\Service\BanService;
 use App\Service\FirebaseUserLookup;
@@ -140,8 +141,8 @@ class AdminUserController extends AbstractController
 	 */
 	private function payload(Request $request): array|JsonResponse
 	{
-		$data = json_decode($request->getContent(), true);
-		if (!is_array($data)) {
+		$data = JsonBody::of($request);
+		if ($data === null) {
 			return $this->json(['error' => 'Invalid JSON body.'], Response::HTTP_BAD_REQUEST);
 		}
 		if (!$this->isCsrfTokenValid(self::CSRF_TOKEN_ID, (string)($data['_token'] ?? ''))) {

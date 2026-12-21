@@ -8,6 +8,7 @@ use App\DTO\FixedSuggestionDTO;
 use App\DTO\FloatingReportDTO;
 use App\DTO\FloatingSuggestionDTO;
 use App\Handler\ReportHandlerInterface;
+use App\Http\JsonBody;
 use App\Service\BanService;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -97,8 +98,8 @@ class UserControllerV3 extends AbstractController
 		if (!$dtoClass) {
 			throw new BadRequestHttpException('Invalid reportType or holidayType');
 		}
-		$data = json_decode($request->getContent(), true);
-		if (!is_array($data)) {
+		$data = JsonBody::of($request);
+		if ($data === null) {
 			return new JsonResponse(['error' => 'Invalid JSON'], Response::HTTP_BAD_REQUEST);
 		}
 		$data['user_id'] = $userId;

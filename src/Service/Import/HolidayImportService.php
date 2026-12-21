@@ -10,8 +10,6 @@ use App\DTO\DatedName;
 use App\DTO\SubmissionResult;
 use App\Entity\AgentAccount;
 use App\Entity\Country;
-use App\Entity\FixedHoliday;
-use App\Entity\FloatingHoliday;
 use App\Entity\HolidayBlacklistEntry;
 use App\Entity\HolidayImportCandidate;
 use App\Entity\HolidayImportSubmission;
@@ -19,6 +17,7 @@ use App\Entity\Language;
 use App\Enum\BlacklistReason;
 use App\Enum\ConflictResolution;
 use App\Enum\HolidayDiffStatus;
+use App\Enum\HolidayKind;
 use App\Enum\ImportCandidateStatus;
 use App\Enum\SubmissionFate;
 use App\Enum\SubmissionVerdict;
@@ -94,7 +93,7 @@ class HolidayImportService
 			if ($preferred !== null) {
 				$distinctFrom = $stored->key();
 				$stored = null;
-			} elseif ($answer === null) {
+			} else if ($answer === null) {
 				$this->record($agent, $proposal, SubmissionVerdict::CONFLICT, null, $now, $stored->key());
 				return new SubmissionResult(SubmissionVerdict::CONFLICT, $stored->name, null, $this->storedConflict($stored));
 			} else {
@@ -267,15 +266,12 @@ class HolidayImportService
 				fn(HolidayImportSubmission $submission) => new DatedName($submission->name, $submission->day, $submission->month),
 				$orphans
 			);
-			$rows = $this->diffService->diff($holidays, $this->diffService->candidates());
+			$rows = $this->diffService->diff($holidays);
 			$blacklist = $this->blacklistWithTokens();
 			foreach ($orphans as $position => $submission) {
-				$status = $rows[$position]->status;
-				if ($status === HolidayDiffStatus::EXACT
-					|| $status === HolidayDiffStatus::FLOATING_MATCH
-					|| $status === HolidayDiffStatus::DATE_MISMATCH) {
+				if ($rows[$position]->status->isStored()) {
 					$fates[$submission->id] = SubmissionFate::ADDED;
-				} elseif (self::bestMatch(HolidayNameMatcher::tokens($submission->name), $blacklist) !== null) {
+				} else if (self::bestMatch(HolidayNameMatcher::tokens($submission->name), $blacklist) !== null) {
 					$fates[$submission->id] = SubmissionFate::REJECTED;
 				} else {
 					$fates[$submission->id] = SubmissionFate::REMOVED;
@@ -395,19 +391,19 @@ class HolidayImportService
 			}
 		}
 		$names = [];
-		foreach (['fixed' => FixedHoliday::class, 'floating' => FloatingHoliday::class] as $kind => $class) {
-			if ($ids[$kind] === []) {
+		foreach (HolidayKind::cases() as $kind) {
+			if ($ids[$kind->value] === []) {
 				continue;
 			}
 			$rows = $this->entityManager->createQuery(
-				'SELECT IDENTITY(h.metadata) AS id, h.name AS name FROM ' . $class . ' h
+				'SELECT IDENTITY(h.metadata) AS id, h.name AS name FROM ' . $kind->holidayClass() . ' h
 				WHERE h.language = :language AND h.metadata IN (:ids)'
 			)
 				->setParameter('language', Language::DEFAULT_CODE)
-				->setParameter('ids', $ids[$kind])
+				->setParameter('ids', $ids[$kind->value])
 				->getArrayResult();
 			foreach ($rows as $row) {
-				$names[$kind . ':' . $row['id']] = (string)$row['name'];
+				$names[$kind->value . ':' . $row['id']] = (string)$row['name'];
 			}
 		}
 		if ($ids['tile'] !== []) {
@@ -759,10 +755,6 @@ class HolidayImportService
 	}
 
 	/**
-	 * @param HolidayCandidate[] $candidates
-	 * @return array<string, HolidayCandidate>
-	 */
-	/**
 	 * The stored holiday the proposal is compared with. The diff ranks by name alone; with a country,
 	 * that country's holiday of the name is the one, not whichever country's sorts first.
 	 *
@@ -773,8 +765,7 @@ class HolidayImportService
 	{
 		$candidates = $this->diffService->candidates();
 		$row = $this->diffService->diff([new DatedName($proposal->name, $proposal->day, $proposal->month)], $candidates)[0];
-		$matched = [HolidayDiffStatus::EXACT, HolidayDiffStatus::FLOATING_MATCH, HolidayDiffStatus::DATE_MISMATCH];
-		if (!in_array($row->status, $matched, true)) {
+		if (!$row->status->isStored()) {
 			return ['stored' => null, 'dateDiffers' => false];
 		}
 		$country = $proposal->details->countryCode;

@@ -7,6 +7,7 @@ use App\Entity\AgentAccount;
 use App\Entity\HolidayImportSubmission;
 use App\Enum\SubmissionFate;
 use App\Enum\SubmissionVerdict;
+use App\Http\JsonBody;
 use App\Service\Agent\AgentQuota;
 use App\Service\Agent\AgentVocabulary;
 use App\Service\Import\HolidayImportService;
@@ -49,8 +50,8 @@ class AgentProposalController extends AbstractController
 	public function submit(Request $request): JsonResponse
 	{
 		$agent = $this->agent();
-		$payload = json_decode($request->getContent(), true);
-		if (!is_array($payload)) {
+		$payload = JsonBody::of($request);
+		if ($payload === null) {
 			return $this->json(['error' => 'The body must be a JSON object.'], Response::HTTP_BAD_REQUEST);
 		}
 		try {

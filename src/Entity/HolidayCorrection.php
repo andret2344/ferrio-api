@@ -23,8 +23,6 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Index(name: 'idx_correction_holiday', columns: ['kind', 'metadata_id'])]
 class HolidayCorrection
 {
-	public const array KINDS = ['fixed', 'floating'];
-
 	#[ORM\Id]
 	#[ORM\GeneratedValue]
 	#[ORM\Column(type: 'integer')]
@@ -34,7 +32,7 @@ class HolidayCorrection
 	#[ORM\JoinColumn(name: 'agent_account_id', nullable: false)]
 	private(set) AgentAccount $agent;
 
-	/** 'fixed' or 'floating' */
+	/** a HolidayKind value */
 	#[ORM\Column(length: 8)]
 	private(set) string $kind;
 

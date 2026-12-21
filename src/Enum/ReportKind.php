@@ -3,10 +3,8 @@
 namespace App\Enum;
 
 use App\Entity\FixedHolidayError;
-use App\Entity\FixedHolidayMetadata;
 use App\Entity\FixedHolidaySuggestion;
 use App\Entity\FloatingHolidayError;
-use App\Entity\FloatingHolidayMetadata;
 use App\Entity\FloatingHolidaySuggestion;
 
 enum ReportKind: string
@@ -27,13 +25,18 @@ enum ReportKind: string
 		};
 	}
 
+	public function holidayKind(): HolidayKind
+	{
+		return match ($this) {
+			self::FIXED_SUGGESTION, self::FIXED_ERROR => HolidayKind::FIXED,
+			self::FLOATING_SUGGESTION, self::FLOATING_ERROR => HolidayKind::FLOATING,
+		};
+	}
+
 	/** @return class-string */
 	public function metadataClass(): string
 	{
-		return match ($this) {
-			self::FIXED_SUGGESTION, self::FIXED_ERROR => FixedHolidayMetadata::class,
-			self::FLOATING_SUGGESTION, self::FLOATING_ERROR => FloatingHolidayMetadata::class,
-		};
+		return $this->holidayKind()->metadataClass();
 	}
 
 	public function isSuggestion(): bool

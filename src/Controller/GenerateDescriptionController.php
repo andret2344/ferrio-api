@@ -4,6 +4,7 @@ namespace App\Controller;
 
 use App\Entity\Country;
 use App\Enum\Algorithm;
+use App\Http\JsonBody;
 use App\Service\AlgorithmResolver;
 use App\Service\PlainPunctuation;
 use App\Service\WebSearchResults;
@@ -62,10 +63,7 @@ class GenerateDescriptionController extends AbstractController
 	#[Route('/generate', name: 'admin_generate', methods: ['POST'])]
 	public function __invoke(Request $request): JsonResponse
 	{
-		$data = json_decode($request->getContent(), true);
-		if (!is_array($data)) {
-			$data = [];
-		}
+		$data = JsonBody::of($request) ?? [];
 		$type = $data['type'] ?? 'description_pl';
 		$name = $data['name'] ?? null;
 		$language = $data['language'] ?? null;

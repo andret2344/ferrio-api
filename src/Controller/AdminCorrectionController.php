@@ -14,6 +14,7 @@ use App\Enum\CorrectionDecision;
 use App\Enum\CorrectionField;
 use App\Enum\CorrectionItemStatus;
 use App\Enum\CorrectionVerdict;
+use App\Http\JsonBody;
 use App\Service\AlgorithmResolver;
 use App\Service\Correction\CorrectionException;
 use App\Service\Correction\CorrectionService;
@@ -126,8 +127,8 @@ class AdminCorrectionController extends AbstractController
 	#[Route('/{id<\d+>}/decide', name: '_decide', methods: ['POST'])]
 	public function decide(int $id, Request $request): JsonResponse
 	{
-		$payload = json_decode($request->getContent(), true);
-		if (!is_array($payload) || !$this->isCsrfTokenValid(self::CSRF_ID, (string)($payload['_token'] ?? ''))) {
+		$payload = JsonBody::of($request);
+		if ($payload === null || !$this->isCsrfTokenValid(self::CSRF_ID, (string)($payload['_token'] ?? ''))) {
 			return $this->json(['error' => 'Invalid request.'], Response::HTTP_BAD_REQUEST);
 		}
 		$correction = $this->entityManager->getRepository(HolidayCorrection::class)->find($id);

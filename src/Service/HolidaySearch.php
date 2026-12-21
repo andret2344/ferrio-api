@@ -5,6 +5,7 @@ namespace App\Service;
 use App\DTO\HolidaySearchResult;
 use App\Entity\Language;
 use App\Enum\Algorithm;
+use App\Enum\HolidayKind;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Transliterator;
@@ -68,7 +69,7 @@ class HolidaySearch
 
 		$filters = ['country' => $countryCode, 'tag' => $tagId, 'mature' => $mature];
 		$ranked = [];
-		foreach (['fixed', 'floating'] as $holidayKind) {
+		foreach (HolidayKind::values() as $holidayKind) {
 			if ($kind !== null && $kind !== $holidayKind) {
 				continue;
 			}
@@ -82,7 +83,7 @@ class HolidaySearch
 		$ranked = array_slice($ranked, 0, $limit);
 
 		$results = [];
-		foreach (['fixed', 'floating'] as $holidayKind) {
+		foreach (HolidayKind::values() as $holidayKind) {
 			$ids = [];
 			foreach ($ranked as $entry) {
 				if ($entry['kind'] === $holidayKind) {
@@ -190,7 +191,7 @@ class HolidaySearch
 		if ($filters['mature'] === 'hide') {
 			$sql .= ' AND m.mature_content = :mature';
 			$params['mature'] = 0;
-		} elseif ($filters['mature'] === 'only') {
+		} else if ($filters['mature'] === 'only') {
 			$sql .= ' AND m.mature_content = :mature';
 			$params['mature'] = 1;
 		}
@@ -217,7 +218,7 @@ class HolidaySearch
 		}
 
 		$dateColumns = 'm.day, m.month';
-		if ($kind === 'floating') {
+		if ($kind === HolidayKind::FLOATING->value) {
 			$dateColumns = 'm.algorithm';
 		}
 		$metadataRows = $this->connection->fetchAllAssociative(
@@ -260,7 +261,7 @@ class HolidaySearch
 	 */
 	private static function when(string $kind, array $row): string
 	{
-		if ($kind === 'fixed') {
+		if ($kind === HolidayKind::FIXED->value) {
 			return sprintf('%d %s', (int)$row['day'], self::MONTHS[(int)$row['month'] - 1]);
 		}
 		$algorithm = Algorithm::tryFrom((string)$row['algorithm']);

@@ -5,6 +5,7 @@ namespace App\Controller;
 use App\DTO\AgentLimits;
 use App\Entity\AdminUser;
 use App\Entity\AgentAccount;
+use App\Http\JsonBody;
 use App\Repository\AgentAccountRepository;
 use App\Service\Agent\AgentAccountManager;
 use App\Service\Agent\AgentQuota;
@@ -154,8 +155,8 @@ class AdminAgentController extends AbstractController
 	 */
 	private function payload(Request $request): ?array
 	{
-		$payload = json_decode($request->getContent(), true);
-		if (!is_array($payload) || !$this->isCsrfTokenValid(self::CSRF_ID, (string)($payload['_token'] ?? ''))) {
+		$payload = JsonBody::of($request);
+		if ($payload === null || !$this->isCsrfTokenValid(self::CSRF_ID, (string)($payload['_token'] ?? ''))) {
 			return null;
 		}
 		return $payload;

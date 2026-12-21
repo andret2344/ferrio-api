@@ -88,35 +88,4 @@ class FixedHolidayRepository extends ServiceEntityRepository
 		return $qb->getQuery()
 			->getResult();
 	}
-
-	public function findAllAggregatedById(string $languageFrom, string $languageTo, ?int $month = null): array
-	{
-		$qb = $this->getEntityManager()
-			->createQueryBuilder()
-			->select([
-				'm.day AS day',
-				'm.month AS month',
-				'm.id AS id',
-				'h1.name AS nameFrom',
-				'h1.description AS descriptionFrom',
-				'h2.name AS nameTo',
-				'h2.description AS descriptionTo',
-			])
-			->from(FixedHoliday::class, 'h1')
-			->join('h1.metadata', 'm')
-			->leftJoin(FixedHoliday::class, 'h2', 'WITH', 'h2.metadata = m.id AND h2.language = :langTo')
-			->where('h1.language = :langFrom')
-			->setParameter('langFrom', $languageFrom)
-			->setParameter('langTo', $languageTo)
-			->orderBy('m.month', 'ASC')
-			->addOrderBy('m.day', 'ASC');
-
-		if ($month !== null) {
-			$qb->andWhere('m.month = :month')
-				->setParameter('month', $month);
-		}
-
-		return $qb->getQuery()
-			->getResult();
-	}
 }

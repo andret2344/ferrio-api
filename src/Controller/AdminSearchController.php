@@ -5,6 +5,7 @@ namespace App\Controller;
 use App\DTO\HolidaySearchResult;
 use App\Entity\Category;
 use App\Entity\Country;
+use App\Enum\HolidayKind;
 use App\Service\HolidaySearch;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -23,8 +24,6 @@ class AdminSearchController extends AbstractController
 
 	public const int PALETTE_LIMIT = 8;
 
-	private const array KINDS = ['fixed', 'floating'];
-
 	private const array MATURE = ['hide', 'only'];
 
 	public function __construct(
@@ -38,7 +37,7 @@ class AdminSearchController extends AbstractController
 	public function page(Request $request): Response
 	{
 		$query = trim($request->query->getString('q'));
-		$kind = self::oneOf($request->query->getString('kind'), self::KINDS);
+		$kind = self::oneOf($request->query->getString('kind'), HolidayKind::values());
 		$mature = self::oneOf($request->query->getString('mature'), self::MATURE);
 		$countryCode = Country::normalizeCode($request->query->getString('country'));
 		$tagId = null;

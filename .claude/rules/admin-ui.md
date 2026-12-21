@@ -1,6 +1,7 @@
 ---
 paths:
   - "src/Controller/AdminController.php"
+  - "src/Controller/AdminReportController.php"
   - "src/Controller/AdminApiController.php"
   - "src/Controller/AdminTagController.php"
   - "src/Controller/AdminLanguageController.php"
@@ -35,7 +36,7 @@ Moments are shown in the admin's time zone, not the server's UTC: render them wi
 display. Form inputs work the same way: a `datetime-local` marked `data-utc-input` (poll start/end) is
 shown in the browser's zone and sent back as UTC.
 
-Reports moderation is split into four separate entries in the Inbox group — one page per report
+Reports moderation (`AdminReportController`) is split into four separate entries in the Inbox group — one page per report
 type at `/admin/reports/{type}` where `type` ∈ `fixed-suggestions | floating-suggestions | fixed-errors |
 floating-errors` (route `admin_reports`). `/admin/reports` (route `admin_reports_index`) 302-redirects to the first
 type. Each page renders a single `admin/components/reports_table.html.twig` (no tabs) plus the matching moderation

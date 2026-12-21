@@ -17,14 +17,12 @@ enum HolidayDiffStatus: string
 	case AMBIGUOUS = 'ambiguous';
 	case MISSING = 'missing';
 
-	public function label(): string
+	/** The name is already in the database, whatever its date. */
+	public function isStored(): bool
 	{
 		return match ($this) {
-			self::EXACT => 'Already stored, same date',
-			self::DATE_MISMATCH => 'Already stored, different date',
-			self::FLOATING_MATCH => 'Matches a floating holiday - compare by hand',
-			self::AMBIGUOUS => 'Close match - decide by hand',
-			self::MISSING => 'Not in the database',
+			self::EXACT, self::DATE_MISMATCH, self::FLOATING_MATCH => true,
+			self::AMBIGUOUS, self::MISSING => false,
 		};
 	}
 }

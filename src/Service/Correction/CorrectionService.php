@@ -20,6 +20,7 @@ use App\Enum\CorrectionField;
 use App\Enum\CorrectionItemStatus;
 use App\Enum\CorrectionStatus;
 use App\Enum\CorrectionVerdict;
+use App\Enum\HolidayKind;
 use App\Service\AlgorithmResolver;
 use App\Service\HolidayRemover;
 use DateTimeImmutable;
@@ -67,7 +68,7 @@ class CorrectionService
 			$why = null;
 			if ($change->field !== CorrectionField::DELETE && HolidayState::same($before, $change->after)) {
 				$why = CorrectionResult::UNCHANGED;
-			} elseif ($this->rejectedBefore($request->kind, $request->holidayId, $change)) {
+			} else if ($this->rejectedBefore($request->kind, $request->holidayId, $change)) {
 				$why = CorrectionResult::REJECTED_BEFORE;
 			}
 			if ($why !== null) {
@@ -87,7 +88,7 @@ class CorrectionService
 			if (in_array(CorrectionResult::REJECTED_BEFORE, array_column($dropped, 'why'), true)) {
 				$verdict = CorrectionVerdict::REJECTED;
 			}
-		} elseif ($earlier !== []) {
+		} else if ($earlier !== []) {
 			$verdict = CorrectionVerdict::REPLACED;
 		}
 
@@ -205,12 +206,12 @@ class CorrectionService
 			$ids[$correction->kind][$correction->metadataId] = $correction->metadataId;
 		}
 		$found = [];
-		foreach ([['fixed', FixedHolidayMetadata::class], ['floating', FloatingHolidayMetadata::class]] as [$kind, $class]) {
-			if ($ids[$kind] === []) {
+		foreach (HolidayKind::cases() as $kind) {
+			if ($ids[$kind->value] === []) {
 				continue;
 			}
-			foreach ($this->entityManager->getRepository($class)->findBy(['id' => array_values($ids[$kind])]) as $metadata) {
-				$found[$kind . ':' . $metadata->id] = $metadata;
+			foreach ($this->entityManager->getRepository($kind->metadataClass())->findBy(['id' => array_values($ids[$kind->value])]) as $metadata) {
+				$found[$kind->value . ':' . $metadata->id] = $metadata;
 			}
 		}
 		return $found;

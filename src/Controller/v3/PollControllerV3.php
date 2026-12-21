@@ -6,6 +6,7 @@ use App\Attribute\FirebaseAuth;
 use App\Entity\Poll;
 use App\Entity\PollOption;
 use App\Entity\PollVote;
+use App\Http\JsonBody;
 use App\Repository\PollRepository;
 use App\Repository\PollVoteRepository;
 use App\Service\BanService;
@@ -78,7 +79,7 @@ class PollControllerV3 extends AbstractController
 			return $this->json(['error' => 'Already voted'], Response::HTTP_CONFLICT);
 		}
 
-		$data = json_decode($request->getContent(), true);
+		$data = JsonBody::of($request);
 		$optionId = $data['optionId'] ?? null;
 
 		if (!is_int($optionId)) {

@@ -3,13 +3,13 @@
 namespace App\Controller;
 
 use App\Entity\Category;
-use App\Entity\FixedHoliday;
 use App\Entity\FixedHolidayMetadata;
-use App\Entity\FloatingHoliday;
 use App\Entity\FloatingHolidayMetadata;
 use App\Entity\Language;
 use App\Enum\Algorithm;
+use App\Enum\HolidayKind;
 use App\Handler\CountryLookupTrait;
+use App\Http\JsonBody;
 use App\Service\HolidayRemover;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -31,10 +31,10 @@ class AdminApiController extends AbstractController
 	}
 
 	#[Route('/holiday/{kind<fixed|floating>}', name: 'holiday_create', methods: ['POST'])]
-	public function createHoliday(Request $request, string $kind): JsonResponse
+	public function createHoliday(Request $request, HolidayKind $kind): JsonResponse
 	{
-		$data = json_decode($request->getContent(), true);
-		if (!is_array($data)) {
+		$data = JsonBody::of($request);
+		if ($data === null) {
 			return new JsonResponse(['success' => false, 'errors' => ['Invalid JSON body.']], Response::HTTP_BAD_REQUEST);
 		}
 		if (!$this->isCsrfTokenValid('holiday_save', (string)($data['_token'] ?? ''))) {
@@ -66,7 +66,7 @@ class AdminApiController extends AbstractController
 		$country = $this->getCountry($meta['country'] ?? null);
 		$mature = !empty($meta['mature']);
 
-		if ($kind === 'fixed') {
+		if ($kind === HolidayKind::FIXED) {
 			$month = filter_var($meta['month'] ?? null, FILTER_VALIDATE_INT);
 			$day = filter_var($meta['day'] ?? null, FILTER_VALIDATE_INT);
 			if ($month === false || $month < 1 || $month > 12) {
@@ -105,9 +105,7 @@ class AdminApiController extends AbstractController
 
 		$this->entityManager->persist($metadata);
 
-		$polishHoliday = $kind === 'fixed'
-			? new FixedHoliday($polish, $metadata, $sourceName, $sourceDescription, $sourceUrl)
-			: new FloatingHoliday($polish, $metadata, $sourceName, $sourceDescription, $sourceUrl);
+		$polishHoliday = $kind->newHoliday($polish, $metadata, $sourceName, $sourceDescription, $sourceUrl);
 		$polishHoliday->aiGenerated = $sourceAiGenerated;
 		$this->entityManager->persist($polishHoliday);
 
@@ -140,9 +138,7 @@ class AdminApiController extends AbstractController
 			if ($name === '' && (string)$description === '') {
 				continue;
 			}
-			$holiday = $kind === 'fixed'
-				? new FixedHoliday($language, $metadata, $name, $description, $url)
-				: new FloatingHoliday($language, $metadata, $name, $description, $url);
+			$holiday = $kind->newHoliday($language, $metadata, $name, $description, $url);
 			$holiday->aiGenerated = !empty($entry['ai_generated']);
 			$this->entityManager->persist($holiday);
 		}
@@ -156,15 +152,15 @@ class AdminApiController extends AbstractController
 		return new JsonResponse([
 			'success' => true,
 			'id' => $metadata->id,
-			'redirect' => $this->generateUrl('admin_holiday_detail', ['kind' => $kind, 'id' => $metadata->id]),
+			'redirect' => $this->generateUrl('admin_holiday_detail', ['kind' => $kind->value, 'id' => $metadata->id]),
 		]);
 	}
 
 	#[Route('/holiday/{kind<fixed|floating>}/{id<\d+>}', name: 'holiday_save', methods: ['POST'])]
-	public function saveHoliday(Request $request, string $kind, int $id): JsonResponse
+	public function saveHoliday(Request $request, HolidayKind $kind, int $id): JsonResponse
 	{
-		$data = json_decode($request->getContent(), true);
-		if (!is_array($data)) {
+		$data = JsonBody::of($request);
+		if ($data === null) {
 			return new JsonResponse(['success' => false, 'errors' => ['Invalid JSON body.']], Response::HTTP_BAD_REQUEST);
 		}
 
@@ -172,8 +168,8 @@ class AdminApiController extends AbstractController
 			return new JsonResponse(['success' => false, 'errors' => ['Invalid CSRF token.']], Response::HTTP_BAD_REQUEST);
 		}
 
-		$metadataClass = $kind === 'fixed' ? FixedHolidayMetadata::class : FloatingHolidayMetadata::class;
-		$holidayClass = $kind === 'fixed' ? FixedHoliday::class : FloatingHoliday::class;
+		$metadataClass = $kind->metadataClass();
+		$holidayClass = $kind->holidayClass();
 
 		$metadata = $this->entityManager->getRepository($metadataClass)
 			->find($id);
@@ -205,9 +201,7 @@ class AdminApiController extends AbstractController
 		}
 		$polishHoliday = $holidayRepo->findOneBy(['metadata' => $id, 'language' => Language::DEFAULT_CODE]);
 		if ($polishHoliday === null) {
-			$polishHoliday = $kind === 'fixed'
-				? new FixedHoliday($polish, $metadata, $sourceName, $sourceDescription, $sourceUrl)
-				: new FloatingHoliday($polish, $metadata, $sourceName, $sourceDescription, $sourceUrl);
+			$polishHoliday = $kind->newHoliday($polish, $metadata, $sourceName, $sourceDescription, $sourceUrl);
 		} else {
 			$polishHoliday->name = $sourceName;
 			$polishHoliday->description = $sourceDescription;
@@ -219,7 +213,7 @@ class AdminApiController extends AbstractController
 		$meta = $data['metadata'] ?? [];
 		$metadata->matureContent = !empty($meta['mature']);
 		$metadata->country = $this->getCountry($meta['country'] ?? null);
-		if ($kind === 'fixed') {
+		if ($kind === HolidayKind::FIXED) {
 			/** @var FixedHolidayMetadata $metadata */
 			$month = filter_var($meta['month'] ?? null, FILTER_VALIDATE_INT);
 			$day = filter_var($meta['day'] ?? null, FILTER_VALIDATE_INT);
@@ -296,9 +290,7 @@ class AdminApiController extends AbstractController
 				continue;
 			}
 			if ($holiday === null) {
-				$holiday = $kind === 'fixed'
-					? new FixedHoliday($language, $metadata, $name, $description, $url)
-					: new FloatingHoliday($language, $metadata, $name, $description, $url);
+				$holiday = $kind->newHoliday($language, $metadata, $name, $description, $url);
 			} else {
 				$holiday->name = $name;
 				$holiday->description = $description;
@@ -318,17 +310,17 @@ class AdminApiController extends AbstractController
 	}
 
 	#[Route('/holiday/{kind<fixed|floating>}/{id<\d+>}/delete', name: 'holiday_delete', methods: ['POST'])]
-	public function deleteHoliday(Request $request, string $kind, int $id, HolidayRemover $remover): JsonResponse
+	public function deleteHoliday(Request $request, HolidayKind $kind, int $id, HolidayRemover $remover): JsonResponse
 	{
-		$data = json_decode($request->getContent(), true);
-		if (!is_array($data)) {
+		$data = JsonBody::of($request);
+		if ($data === null) {
 			return new JsonResponse(['success' => false, 'errors' => ['Invalid JSON body.']], Response::HTTP_BAD_REQUEST);
 		}
 		if (!$this->isCsrfTokenValid('holiday_save', (string)($data['_token'] ?? ''))) {
 			return new JsonResponse(['success' => false, 'errors' => ['Invalid CSRF token.']], Response::HTTP_BAD_REQUEST);
 		}
 
-		$metadataClass = $kind === 'fixed' ? FixedHolidayMetadata::class : FloatingHolidayMetadata::class;
+		$metadataClass = $kind->metadataClass();
 		$metadata = $this->entityManager->getRepository($metadataClass)
 			->find($id);
 		if ($metadata === null) {

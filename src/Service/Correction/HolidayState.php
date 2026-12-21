@@ -9,6 +9,7 @@ use App\Entity\FloatingHoliday;
 use App\Entity\FloatingHolidayMetadata;
 use App\Entity\Language;
 use App\Enum\CorrectionField;
+use App\Enum\HolidayKind;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
@@ -27,19 +28,11 @@ class HolidayState
 
 	public function find(string $kind, int $id): FixedHolidayMetadata|FloatingHolidayMetadata|null
 	{
-		return match ($kind) {
-			'fixed' => $this->entityManager->getRepository(FixedHolidayMetadata::class)->find($id),
-			'floating' => $this->entityManager->getRepository(FloatingHolidayMetadata::class)->find($id),
-			default => null,
-		};
-	}
-
-	public static function kindOf(FixedHolidayMetadata|FloatingHolidayMetadata $metadata): string
-	{
-		if ($metadata instanceof FixedHolidayMetadata) {
-			return 'fixed';
+		$holidayKind = HolidayKind::tryFrom($kind);
+		if ($holidayKind === null) {
+			return null;
 		}
-		return 'floating';
+		return $this->entityManager->getRepository($holidayKind->metadataClass())->find($id);
 	}
 
 	public static function row(FixedHolidayMetadata|FloatingHolidayMetadata $metadata, string $languageCode): FixedHoliday|FloatingHoliday|null
@@ -92,7 +85,7 @@ class HolidayState
 		}
 		ksort($translations);
 		return [
-			'kind' => self::kindOf($metadata),
+			'kind' => HolidayKind::of($metadata)->value,
 			'id' => $metadata->id,
 			'date' => self::date($metadata),
 			'algorithm' => self::algorithm($metadata),

@@ -2,9 +2,9 @@
 
 namespace App\DTO;
 
-use App\Entity\HolidayCorrection;
 use App\Enum\Algorithm;
 use App\Enum\CorrectionField;
+use App\Enum\HolidayKind;
 use App\Service\PlainPunctuation;
 use InvalidArgumentException;
 
@@ -41,7 +41,7 @@ final readonly class AgentCorrection
 	public static function fromPayload(array $payload): self
 	{
 		$kind = $payload['kind'] ?? null;
-		if (!is_string($kind) || !in_array($kind, HolidayCorrection::KINDS, true)) {
+		if (!is_string($kind) || HolidayKind::tryFrom($kind) === null) {
 			throw new InvalidArgumentException('kind: "fixed" or "floating".');
 		}
 		$id = $payload['id'] ?? null;
