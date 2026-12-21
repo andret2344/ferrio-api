@@ -1,0 +1,33 @@
+<?php
+
+namespace App\Service;
+
+/**
+ * Holiday descriptions use only the keyboard's punctuation: straight quotes and apostrophes, the
+ * hyphen-minus for every dash, three dots for an ellipsis. Models (and pages they quote) reach for
+ * typographic marks out of habit, and a prompt rule would only make them rarer, so every description
+ * that comes from AI passes through here before the admin sees it. Guillemets are kept: in French and
+ * other languages they are the correct marks, not a habit.
+ */
+final class PlainPunctuation
+{
+	private const array REPLACEMENTS = [
+		"\u{201E}" => '"', // „
+		"\u{201D}" => '"', // ”
+		"\u{201C}" => '"', // “
+		"\u{2019}" => "'", // ’
+		"\u{2018}" => "'", // ‘
+		"\u{201A}" => "'", // ‚
+		"\u{2013}" => '-', // en dash
+		"\u{2014}" => '-', // em dash
+		"\u{2012}" => '-', // figure dash
+		"\u{2015}" => '-', // horizontal bar
+		"\u{2212}" => '-', // minus sign
+		"\u{2026}" => '...', // …
+	];
+
+	public static function apply(string $text): string
+	{
+		return strtr($text, self::REPLACEMENTS);
+	}
+}

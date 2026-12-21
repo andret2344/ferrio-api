@@ -395,6 +395,32 @@ class GenerateDescriptionControllerTest extends WebTestCase
 		$this->assertSame([], $data['sources']);
 	}
 
+	public function testADescriptionComesBackWithPlainPunctuation(): void
+	{
+		$client = $this->createAuthenticatedClient(new MockResponse(
+			self::answer("Święto „Dzień Kota” – to coś…\nSOURCE: none"),
+			['http_code' => 200],
+		));
+
+		$this->generate($client, 'description');
+
+		$data = json_decode($client->getResponse()->getContent(), true);
+		$this->assertSame('Święto "Dzień Kota" - to coś...', $data['result']);
+	}
+
+	public function testANameKeepsItsPunctuation(): void
+	{
+		$client = $this->createAuthenticatedClient(new MockResponse(
+			self::answer('Saint Patrick’s Day'),
+			['http_code' => 200],
+		));
+
+		$this->generate($client, 'name');
+
+		$data = json_decode($client->getResponse()->getContent(), true);
+		$this->assertSame('Saint Patrick’s Day', $data['result']);
+	}
+
 	private function generate(KernelBrowser $client, string $type): void
 	{
 		$client->request('POST', '/admin/api/generate', [], [], [

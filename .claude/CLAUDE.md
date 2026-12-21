@@ -93,6 +93,8 @@ Breaking one of these is a bug, whatever the tests say:
 - `CorrectionService` - every agent correction and its accept/reject; `HolidayRemover` - deleting a holiday.
 - `FirebaseUserLookup` - Firebase UID to name/e-mail/avatar; `BanService::getBanInfo` - who may report and vote.
 - `AdminNavRuntime` - sidebar badge counts.
+- `PlainPunctuation` - the quotes, dashes and ellipsis of every description that comes from AI (generator, agent
+  proposals and corrections); enforced in code, not in the prompts. Names keep theirs.
 
 ## Key Conventions
 

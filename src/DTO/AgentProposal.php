@@ -4,6 +4,7 @@ namespace App\DTO;
 
 use App\Entity\Country;
 use App\Enum\ConflictResolution;
+use App\Service\PlainPunctuation;
 use InvalidArgumentException;
 
 /**
@@ -127,9 +128,9 @@ readonly class AgentProposal
 		}
 		$nameEn = self::name($payload['name_en'], 'name_en');
 		return new ProposalDescription(
-			self::text($payload['description_pl'], 'description_pl'),
+			PlainPunctuation::apply(self::text($payload['description_pl'], 'description_pl')),
 			$nameEn,
-			self::text($payload['description_en'], 'description_en')
+			PlainPunctuation::apply(self::text($payload['description_en'], 'description_en'))
 		);
 	}
 

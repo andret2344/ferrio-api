@@ -5,6 +5,7 @@ namespace App\DTO;
 use App\Entity\HolidayCorrection;
 use App\Enum\Algorithm;
 use App\Enum\CorrectionField;
+use App\Service\PlainPunctuation;
 use InvalidArgumentException;
 
 /**
@@ -96,7 +97,7 @@ final readonly class AgentCorrection
 				$label = sprintf('changes.%s.%s', $key, $code);
 				$after = match ($field) {
 					CorrectionField::NAME => AgentProposal::name($value, $label),
-					CorrectionField::DESCRIPTION => AgentProposal::text($value, $label),
+					CorrectionField::DESCRIPTION => PlainPunctuation::apply(AgentProposal::text($value, $label)),
 					default => AgentProposal::url($value, $label),
 				};
 				$result[] = new ProposedChange($field, $code, $after);

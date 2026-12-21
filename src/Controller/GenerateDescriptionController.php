@@ -5,6 +5,7 @@ namespace App\Controller;
 use App\Entity\Country;
 use App\Enum\Algorithm;
 use App\Service\AlgorithmResolver;
+use App\Service\PlainPunctuation;
 use App\Service\WebSearchResults;
 use Doctrine\ORM\EntityManagerInterface;
 use RuntimeException;
@@ -159,6 +160,7 @@ class GenerateDescriptionController extends AbstractController
 			[$text, $lines] = self::splitControlLines($text);
 			$sources = self::sources($searchResults, self::urlOrNull($lines['SOURCE'] ?? null));
 			$dateNote = self::dateNote($lines['DATE'] ?? null);
+			$text = PlainPunctuation::apply($text);
 		}
 		if ($text === '') {
 			return $this->json(['error' => 'The model returned no text.'], 502);

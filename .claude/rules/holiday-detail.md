@@ -63,7 +63,8 @@ description (`.ai-date-note`) - **never applied**: blogs disagree, the date stay
 returned: first the one the model names on the `SOURCE: <url>` last line the description prompts ask for -
 `recommended`, and only when the search really returned it (`WebSearchResults::find`, which tolerates a trailing
 slash) - then other results in search order. The `SOURCE` and `DATE` lines are always cut off the text, in either
-order (`splitControlLines`). **Do not go back to
+order (`splitControlLines`), and a description's text then goes through `PlainPunctuation` (`„”“` -> `"`, `’‘‚` -> `'`,
+every dash -> `-`, `…` -> `...`; guillemets stay) - in code, because a prompt rule only makes the marks rarer. **Do not go back to
 citations:** `web_search_20260209` filters its results through code execution and the answer written from that output
 carries no citations at all, so the result blocks (`WebSearchResults::collect`, accumulated across `pause_turn`
 continuations) are the only record of what the search found. `sources` is empty for `type: name` - the link belongs to

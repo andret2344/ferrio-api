@@ -154,6 +154,14 @@ class AgentCorrectionControllerTest extends WebTestCase
 		self::assertStringContainsString('fixed holidays only', $body['error']);
 	}
 
+	public function testACorrectedDescriptionGetsPlainPunctuation(): void
+	{
+		$this->post($this->correction(['descriptions' => ['pl' => 'Święto „liczby” pi – i tak dalej…']]));
+
+		self::assertResponseStatusCodeSame(201);
+		self::assertSame('Święto "liczby" pi - i tak dalej...', $this->items()[0]->after);
+	}
+
 	public function testAcceptingWritesTheValueAndMarksAgentText(): void
 	{
 		$this->post($this->correction([
