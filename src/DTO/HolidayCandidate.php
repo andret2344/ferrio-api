@@ -5,9 +5,8 @@ namespace App\DTO;
 /**
  * A Polish holiday name already in the database, with its match tokens precomputed.
  *
- * The tokens are cached on the object because the diff is an N x M comparison (pasted lines x
- * stored holidays) and re-tokenizing a stored name for every pasted line is the one thing that
- * would make the command slow.
+ * The tokens are cached on the object because every tile is compared with every stored holiday on
+ * each render, and re-tokenizing a stored name for every tile is the one thing that would make it slow.
  *
  * `day` / `month` are null for floating holidays, whose date is computed per year. `countryCode` is the
  * holiday's country, null for international ones; the import compares it with an agent's country.

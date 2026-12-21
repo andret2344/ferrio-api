@@ -3,7 +3,6 @@
 namespace App\Tests\Service\Import;
 
 use App\DTO\AgentProposal;
-use App\Entity\AdminUser;
 use App\Entity\AgentAccount;
 use App\Entity\FixedHoliday;
 use App\Entity\FixedHolidayMetadata;
@@ -14,7 +13,6 @@ use App\Enum\BlacklistReason;
 use App\Enum\SubmissionFate;
 use App\Enum\SubmissionVerdict;
 use App\Service\Import\HolidayImportService;
-use App\Tests\Fixture\AdminUserFixture;
 use App\Tests\Fixture\CountryFixture;
 use App\Tests\Fixture\FixedHolidayFixture;
 use App\Tests\Fixture\FloatingHolidayFixture;
@@ -36,7 +34,6 @@ class SubmissionFatesTest extends KernelTestCase
 	private EntityManagerInterface $entityManager;
 	private AbstractDatabaseTool $databaseTool;
 	private AgentAccount $agent;
-	private AdminUser $admin;
 
 	#[Override]
 	protected function setUp(): void
@@ -44,14 +41,12 @@ class SubmissionFatesTest extends KernelTestCase
 		parent::setUp();
 		self::bootKernel();
 		$this->databaseTool = static::getContainer()->get(DatabaseToolCollection::class)->get();
-		$fixtures = $this->databaseTool->loadFixtures([
-			AdminUserFixture::class,
+		$this->databaseTool->loadFixtures([
 			CountryFixture::class,
 			FixedHolidayFixture::class,
 			FloatingHolidayFixture::class,
 			PolishHolidayFixture::class,
 		]);
-		$this->admin = $fixtures->getReferenceRepository()->getReference(AdminUserFixture::ADMIN, AdminUser::class);
 		$this->import = static::getContainer()->get(HolidayImportService::class);
 		$this->entityManager = static::getContainer()->get(EntityManagerInterface::class);
 		$this->agent = new AgentAccount('dot', hash('sha256', 'dot'), new DateTimeImmutable());
@@ -86,13 +81,13 @@ class SubmissionFatesTest extends KernelTestCase
 		self::assertSame([SubmissionFate::ADDED], array_values($this->fates()));
 	}
 
-	public function testAStoredHolidayIsAddedEvenAfterItsTileIsPruned(): void
+	public function testAStoredHolidayIsAddedEvenAfterItsTileIsGone(): void
 	{
 		$this->import->submit($this->agent, AgentProposal::fromPayload(['name' => 'Dzień Kota', 'day' => 17, 'month' => 2, 'source_url' => 'https://example.com']));
 		$this->store('Dzień Kota', 17, 2);
-		// The next paste prunes resolved tiles; the submission must outlive its tile.
-		$this->import->import('3 kwietnia - Dzień Psa', $this->admin);
-		self::assertSame(['Dzień Psa'], $this->tileNames());
+		// The submission must outlive its tile.
+		$this->import->remove($this->tile('Dzień Kota'));
+		self::assertSame([], $this->tileNames());
 
 		self::assertSame([SubmissionFate::ADDED], array_values($this->fates()));
 	}
@@ -120,22 +115,6 @@ class SubmissionFatesTest extends KernelTestCase
 		self::assertSame(SubmissionVerdict::EXISTS, $result->verdict);
 		self::assertSame([], $this->tileNames());
 		self::assertSame([SubmissionFate::ADDED], array_values($this->fates()));
-	}
-
-	public function testAPasteIsRecordedAgainstTheAdminForEveryLineThatReachesATile(): void
-	{
-		$this->import->import("3 kwietnia - Dzień Kota\n14 marca - Dzień Liczby Pi\n3 kwietnia - Dzień Kotów", $this->admin);
-
-		$rows = $this->entityManager->getRepository(HolidayImportSubmission::class)->findBy([], ['id' => 'ASC']);
-		// The stored holiday reached no tile, so only the two cat lines are recorded.
-		self::assertCount(2, $rows);
-		self::assertSame([SubmissionVerdict::CREATED, SubmissionVerdict::JOINED], array_map(fn($row) => $row->verdict, $rows));
-		foreach ($rows as $row) {
-			self::assertSame($this->admin->id, $row->admin?->id);
-			self::assertNull($row->agent);
-			self::assertNull($row->sourceUrl);
-			self::assertSame($this->tile('Dzień Kota')->id, $row->candidateId);
-		}
 	}
 
 	/**

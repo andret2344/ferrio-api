@@ -8,7 +8,7 @@ use RuntimeException;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
- * Asks Claude, with Anthropic's server-side web search, whether a holiday from a pasted list exists,
+ * Asks Claude, with Anthropic's server-side web search, whether a proposed holiday exists,
  * how sure that is and where it comes from. One holiday per request, on the admin's click: a whole
  * list would not fit in one HTTP request (a single search-backed answer already needs minutes) and
  * would pay for checks nobody looks at.

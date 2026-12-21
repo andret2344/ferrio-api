@@ -6,11 +6,11 @@ use DateTimeImmutable;
 use Doctrine\ORM\Mapping as ORM;
 
 /**
- * One tile on the import page: a holiday name a pasted source mentioned that is not settled yet.
+ * One tile on the import page: a holiday name an agent proposed that is not settled yet.
  *
- * A tile is keyed by its name *as the matcher sees it*, not by the exact text: pasting "Dzień Kota"
+ * A tile is keyed by its name *as the matcher sees it*, not by the exact text: proposing "Dzień Kota"
  * after "Światowy Dzień Kotów" adds to the same tile. Every date the sources gave is kept with the
- * number of pastes that gave it, because sources disagreeing on the date is exactly what the admin
+ * number of sources that gave it, because sources disagreeing on the date is exactly what the admin
  * needs to see - collapsing them into one date would hide it.
  *
  * Whether the tile still needs attention is not stored here (see ImportCandidateStatus): it is
@@ -29,7 +29,7 @@ class HolidayImportCandidate
 	#[ORM\Column(length: 255)]
 	private(set) string $name;
 
-	/** @var array<string, int> "day.month" => how many pastes gave that date */
+	/** @var array<string, int> "day.month" => how many sources gave that date */
 	#[ORM\Column(type: 'json')]
 	private(set) array $dates = [];
 
@@ -156,16 +156,6 @@ class HolidayImportCandidate
 	public function isLinked(): bool
 	{
 		return $this->linkedKind !== null && $this->linkedMetadataId !== null;
-	}
-
-	/**
-	 * Whether the tile carries a decision that would be lost if the row were pruned once resolved:
-	 * a remembered alias, an ignored date conflict or a "different holiday" answer must survive the next
-	 * paste of the same source.
-	 */
-	public function holdsDecision(): bool
-	{
-		return $this->isLinked() || $this->ignoredDatePairs !== [] || $this->distinctFrom !== null;
 	}
 
 	public function markDistinctFrom(string $holidayKey): void

@@ -2,10 +2,10 @@
 
 namespace App\Tests\Service\Import;
 
+use App\DTO\DatedName;
 use App\DTO\HolidayCandidate;
 use App\Enum\HolidayDiffStatus;
 use App\Service\Import\HolidayDiffService;
-use App\Service\Import\HolidayTextParser;
 use App\Tests\Fixture\CountryFixture;
 use App\Tests\Fixture\FixedHolidayFixture;
 use App\Tests\Fixture\FloatingHolidayFixture;
@@ -18,7 +18,6 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 class HolidayDiffServiceTest extends KernelTestCase
 {
 	private HolidayDiffService $diff;
-	private HolidayTextParser $parser;
 	private AbstractDatabaseTool $databaseTool;
 
 	#[Override]
@@ -39,7 +38,6 @@ class HolidayDiffServiceTest extends KernelTestCase
 		]);
 
 		$this->diff = static::getContainer()->get(HolidayDiffService::class);
-		$this->parser = new HolidayTextParser();
 	}
 
 	#[Override]
@@ -49,35 +47,31 @@ class HolidayDiffServiceTest extends KernelTestCase
 		unset($this->databaseTool);
 	}
 
-	public function testClassifiesEveryKindOfLine(): void
+	public function testClassifiesEveryKind(): void
 	{
 		// The stored rows are 01.03 "Dzień Pierwszy Marca", 14.03 "Dzień Liczby Pi" and the floating
 		// "Święto Ruchome".
-		$text = implode("\r\n", [
-			'1 marca - Dzień Pierwszy Marca',
-			'5 marca - Dzień Pierwszy Marca',
-			'14 marca - Międzynarodowy Dzień Liczby Pi',
-			'3 kwietnia - Dzień Zupełnie Innego Wydarzenia',
-			'7 lipca - Święto Ruchome',
-			'20 maja - Dzień Liczby Pi i Matematyki',
-			'32 stycznia - Święto Nieistniejące',
+		$rows = $this->diff->diff([
+			new DatedName('Dzień Pierwszy Marca', 1, 3),
+			new DatedName('Dzień Pierwszy Marca', 5, 3),
+			new DatedName('Międzynarodowy Dzień Liczby Pi', 14, 3),
+			new DatedName('Dzień Zupełnie Innego Wydarzenia', 3, 4),
+			new DatedName('Święto Ruchome', 7, 7),
+			new DatedName('Dzień Liczby Pi i Matematyki', 20, 5),
 		]);
 
-		$rows = $this->diff->diff($this->parser->parse($text));
-
-		self::assertCount(7, $rows);
+		self::assertCount(6, $rows);
 		self::assertSame(HolidayDiffStatus::EXACT, $rows[0]->status);
 		self::assertSame(HolidayDiffStatus::DATE_MISMATCH, $rows[1]->status);
 		self::assertSame(HolidayDiffStatus::EXACT, $rows[2]->status);
 		self::assertSame(HolidayDiffStatus::MISSING, $rows[3]->status);
 		self::assertSame(HolidayDiffStatus::FLOATING_MATCH, $rows[4]->status);
 		self::assertSame(HolidayDiffStatus::AMBIGUOUS, $rows[5]->status);
-		self::assertSame(HolidayDiffStatus::UNPARSED, $rows[6]->status);
 	}
 
 	public function testDateMismatchCarriesTheStoredDate(): void
 	{
-		$rows = $this->diff->diff($this->parser->parse('5 marca - Dzień Pierwszy Marca'));
+		$rows = $this->diff->diff([new DatedName('Dzień Pierwszy Marca', 5, 3)]);
 
 		self::assertSame(HolidayDiffStatus::DATE_MISMATCH, $rows[0]->status);
 		self::assertNotNull($rows[0]->candidate);
@@ -87,7 +81,7 @@ class HolidayDiffServiceTest extends KernelTestCase
 
 	public function testMissingCarriesNoCandidate(): void
 	{
-		$rows = $this->diff->diff($this->parser->parse('3 kwietnia - Dzień Zupełnie Innego Wydarzenia'));
+		$rows = $this->diff->diff([new DatedName('Dzień Zupełnie Innego Wydarzenia', 3, 4)]);
 
 		self::assertSame(HolidayDiffStatus::MISSING, $rows[0]->status);
 		self::assertNull($rows[0]->candidate);
@@ -121,17 +115,8 @@ class HolidayDiffServiceTest extends KernelTestCase
 		], $names);
 	}
 
-	public function testUnparsedRowsAreNotMatched(): void
-	{
-		$rows = $this->diff->diff($this->parser->parse('32 stycznia - Dzień Pierwszy Marca'));
-
-		self::assertSame(HolidayDiffStatus::UNPARSED, $rows[0]->status);
-		self::assertNull($rows[0]->candidate);
-		self::assertSame(0.0, $rows[0]->score);
-	}
-
 	public function testEmptyInputProducesNoRows(): void
 	{
-		self::assertSame([], $this->diff->diff($this->parser->parse('')));
+		self::assertSame([], $this->diff->diff([]));
 	}
 }

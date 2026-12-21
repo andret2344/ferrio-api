@@ -4,12 +4,10 @@ namespace App\Service\Import;
 
 use App\DTO\AgentProposal;
 use App\DTO\HolidayCandidate;
-use App\DTO\ImportResult;
 use App\DTO\ImportPrefill;
 use App\DTO\ImportTile;
-use App\DTO\ParsedHoliday;
+use App\DTO\DatedName;
 use App\DTO\SubmissionResult;
-use App\Entity\AdminUser;
 use App\Entity\AgentAccount;
 use App\Entity\Country;
 use App\Entity\FixedHoliday;
@@ -29,7 +27,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use InvalidArgumentException;
 
 /**
- * The import page's model: turns a pasted holiday list into persistent tiles, and works out on every
+ * The import page's model: turns agents' proposals into persistent tiles, and works out on every
  * render where each tile stands against the holidays stored at that moment.
  *
  * Every "is this the same holiday" question - stored holiday, existing tile, blacklist entry - goes
@@ -40,9 +38,9 @@ use InvalidArgumentException;
  * Nothing here stores a holiday: "Add" on a tile leads to the regular create form, and the tile
  * resolves itself once the holiday exists.
  *
- * Two ways in, one set of tiles: an admin pasting a list (`import`) and an agent submitting one
- * holiday (`submit`). Each holiday that reaches a tile is recorded as a HolidayImportSubmission, which
- * is what the tile shows as "who added it".
+ * Tiles come in through agents (`submit`); admin pastes used to be a second way in, and their
+ * submissions stay in the history. Each holiday that reaches a tile is recorded as a
+ * HolidayImportSubmission, which is what the tile shows as "who added it".
  */
 class HolidayImportService
 {
@@ -52,109 +50,13 @@ class HolidayImportService
 	public function __construct(
 		private readonly EntityManagerInterface $entityManager,
 		private readonly HolidayDiffService     $diffService,
-		private readonly HolidayTextParser      $parser,
 	)
 	{
 	}
 
 	/**
-	 * @param AdminUser|null $pastedBy recorded as the submitter of every line that reaches a tile
-	 */
-	public function import(string $text, ?AdminUser $pastedBy = null): ImportResult
-	{
-		$candidates = $this->diffService->candidates();
-		$rows = $this->diffService->diff($this->parser->parse($text), $candidates);
-		$blacklist = $this->blacklistWithTokens();
-
-		/** @var list<array{item: HolidayImportCandidate, tokens: string[]}> $tiles */
-		$tiles = [];
-		foreach ($this->entityManager->getRepository(HolidayImportCandidate::class)->findAll() as $tile) {
-			$tiles[] = ['item' => $tile, 'tokens' => HolidayNameMatcher::tokens($tile->name)];
-		}
-
-		$created = 0;
-		$merged = 0;
-		$alreadyStored = 0;
-		$blacklisted = [];
-		$unparsed = [];
-		// A date counts once per paste: a source listing the same holiday twice is one source.
-		$seenThisPaste = [];
-		/** @var list<array{tile: HolidayImportCandidate, parsed: ParsedHoliday, verdict: SubmissionVerdict}> $landed */
-		$landed = [];
-
-		foreach ($rows as $row) {
-			$parsed = $row->parsed;
-			if ($row->status === HolidayDiffStatus::UNPARSED) {
-				$unparsed[] = ['line' => $parsed->lineNumber, 'text' => $parsed->rawLine];
-				continue;
-			}
-			if ($row->status === HolidayDiffStatus::EXACT || $row->status === HolidayDiffStatus::FLOATING_MATCH) {
-				$alreadyStored++;
-				continue;
-			}
-
-			$tokens = HolidayNameMatcher::tokens($parsed->name);
-			$entry = self::bestMatch($tokens, $blacklist);
-			if ($entry !== null) {
-				$blacklisted[] = [
-					'name' => $parsed->name,
-					'rejected_as' => $entry->name,
-					'reason' => $entry->reason->label(),
-				];
-				continue;
-			}
-
-			$tile = self::oldestMatch($tokens, $tiles);
-			if ($tile === null) {
-				$tile = new HolidayImportCandidate($parsed->name, new DateTimeImmutable());
-				$this->entityManager->persist($tile);
-				$tiles[] = ['item' => $tile, 'tokens' => $tokens];
-				$created++;
-				$landed[] = ['tile' => $tile, 'parsed' => $parsed, 'verdict' => SubmissionVerdict::CREATED];
-			} else {
-				$merged++;
-				$landed[] = ['tile' => $tile, 'parsed' => $parsed, 'verdict' => SubmissionVerdict::JOINED];
-			}
-
-			$seenKey = spl_object_id($tile) . '|' . HolidayImportCandidate::dateKey((int)$parsed->day, (int)$parsed->month);
-			if (!isset($seenThisPaste[$seenKey])) {
-				$seenThisPaste[$seenKey] = true;
-				$tile->addDate((int)$parsed->day, (int)$parsed->month);
-			}
-		}
-
-		$this->pruneResolved(array_column($tiles, 'item'), $candidates);
-		$this->entityManager->flush();
-
-		if ($pastedBy !== null && $landed !== []) {
-			// After the flush: a new tile has no id before it, and the submission refers to it by id.
-			$now = new DateTimeImmutable();
-			foreach ($landed as $entry) {
-				$tile = $entry['tile'];
-				if (!$this->entityManager->contains($tile)) {
-					continue;
-				}
-				$this->entityManager->persist(new HolidayImportSubmission(
-					null,
-					$pastedBy,
-					$entry['parsed']->name,
-					(int)$entry['parsed']->day,
-					(int)$entry['parsed']->month,
-					null,
-					$entry['verdict'],
-					$tile->id,
-					$now
-				));
-			}
-			$this->entityManager->flush();
-		}
-
-		return new ImportResult($created, $merged, $alreadyStored, $blacklisted, $unparsed);
-	}
-
-	/**
-	 * One holiday from an agent: lands on a tile exactly as a pasted line would, except that the date
-	 * counts once per agent and tile - agents read the same blogs, so the same agent repeating itself
+	 * One holiday from an agent: lands on a tile of the same name, or a new one. Its date counts once
+	 * per agent and tile - agents read the same blogs, so the same agent repeating itself
 	 * is not a second source.
 	 *
 	 * The matcher compares names only, so a name shared by holidays of different countries ("Dzień
@@ -361,11 +263,11 @@ class HolidayImportService
 		}
 
 		if ($orphans !== []) {
-			$parsed = array_map(
-				fn(HolidayImportSubmission $submission) => new ParsedHoliday(0, $submission->name, $submission->name, $submission->day, $submission->month),
+			$holidays = array_map(
+				fn(HolidayImportSubmission $submission) => new DatedName($submission->name, $submission->day, $submission->month),
 				$orphans
 			);
-			$rows = $this->diffService->diff($parsed, $this->diffService->candidates());
+			$rows = $this->diffService->diff($holidays, $this->diffService->candidates());
 			$blacklist = $this->blacklistWithTokens();
 			foreach ($orphans as $position => $submission) {
 				$status = $rows[$position]->status;
@@ -598,7 +500,7 @@ class HolidayImportService
 	}
 
 	/**
-	 * Records "this pasted name is that stored holiday": for names the matcher only found close, and for
+	 * Records "this proposed name is that stored holiday": for names the matcher only found close, and for
 	 * a holiday of the same name in another country, which the panel otherwise keeps apart.
 	 */
 	public function link(HolidayImportCandidate $candidate, string $kind, int $metadataId): void
@@ -633,7 +535,7 @@ class HolidayImportService
 	private function evaluateAll(array $tiles, ?TileEvaluator $evaluator = null): array
 	{
 		$evaluator ??= $this->evaluator();
-		// A tile from this paste has no id before the flush - and no submissions, so no country, yet.
+		// A tile not flushed yet has no id - and no submissions, so no country, yet.
 		$ids = [];
 		foreach ($tiles as $tile) {
 			if (isset($tile->id)) {
@@ -645,23 +547,6 @@ class HolidayImportService
 			fn(HolidayImportCandidate $tile) => $evaluator->evaluate($tile, array_keys($countries[self::idOrLast($tile)] ?? [])),
 			$tiles
 		) |> array_values(...);
-	}
-
-	/**
-	 * Deletes the tiles whose holiday is now stored with nothing left to decide, unless the row
-	 * remembers a decision (an alias, an ignored conflict) the next paste of the same source needs.
-	 *
-	 * @param HolidayImportCandidate[] $tiles
-	 * @param HolidayCandidate[] $candidates
-	 */
-	private function pruneResolved(array $tiles, array $candidates): void
-	{
-		$undecided = array_filter($tiles, fn(HolidayImportCandidate $tile) => !$tile->holdsDecision());
-		foreach ($this->evaluateAll($undecided, new TileEvaluator($candidates)) as $tile) {
-			if ($tile->status === ImportCandidateStatus::RESOLVED) {
-				$this->entityManager->remove($tile->candidate);
-			}
-		}
 	}
 
 	/**
@@ -865,39 +750,6 @@ class HolidayImportService
 		return $best;
 	}
 
-	/**
-	 * The oldest tile the matcher considers the same: a paste carries no country, so when an agent split
-	 * one name into tiles of different countries, the original takes the pasted line.
-	 *
-	 * @param string[] $tokens
-	 * @param list<array{item: HolidayImportCandidate, tokens: string[]}> $tiles
-	 */
-	private static function oldestMatch(array $tokens, array $tiles): ?HolidayImportCandidate
-	{
-		$oldest = null;
-		foreach ($tiles as $entry) {
-			if (HolidayNameMatcher::scoreTokens($tokens, $entry['tokens']) < HolidayNameMatcher::MATCH_THRESHOLD) {
-				continue;
-			}
-			$tile = $entry['item'];
-			if ($oldest === null || self::isOlder($tile, $oldest)) {
-				$oldest = $tile;
-			}
-		}
-		return $oldest;
-	}
-
-	/**
-	 * A tile created during this paste has no id yet; it is newer than any stored one.
-	 */
-	private static function isOlder(HolidayImportCandidate $tile, HolidayImportCandidate $than): bool
-	{
-		if ($tile->createdAt != $than->createdAt) {
-			return $tile->createdAt < $than->createdAt;
-		}
-		return self::idOrLast($tile) < self::idOrLast($than);
-	}
-
 	private static function idOrLast(HolidayImportCandidate $tile): int
 	{
 		if (isset($tile->id)) {
@@ -920,8 +772,7 @@ class HolidayImportService
 	private function storedFor(AgentProposal $proposal, array $tokens): array
 	{
 		$candidates = $this->diffService->candidates();
-		$parsed = new ParsedHoliday(0, $proposal->name, $proposal->name, $proposal->day, $proposal->month);
-		$row = $this->diffService->diff([$parsed], $candidates)[0];
+		$row = $this->diffService->diff([new DatedName($proposal->name, $proposal->day, $proposal->month)], $candidates)[0];
 		$matched = [HolidayDiffStatus::EXACT, HolidayDiffStatus::FLOATING_MATCH, HolidayDiffStatus::DATE_MISMATCH];
 		if (!in_array($row->status, $matched, true)) {
 			return ['stored' => null, 'dateDiffers' => false];

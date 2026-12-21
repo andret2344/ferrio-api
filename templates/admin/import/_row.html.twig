@@ -3,7 +3,7 @@
    list filters in assets/holidayImport.ts. #}
 {% set months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] %}
 {% set status = tile.status.value %}
-{% set sources = tile.contributors|map(c => c.kind == 'agent' ? c.name : 'paste') %}
+{% set sources = tile.contributors|filter(c => c.kind == 'agent')|map(c => c.name) %}
 {% set primary = tile.dates|first %}
 <button type='button' class='inbox-row' data-import-row='{{ tile.id }}'
         data-status='{{ status }}{{ tile.conflicts is not empty ? ' country_conflict' : '' }}'
@@ -19,7 +19,7 @@
 		{% if tile.fromAgent %}
 			<i class='bi bi-robot' title='From an agent'></i>
 		{% else %}
-			<i class='bi bi-clipboard' title='From a paste'></i>
+			<i class='bi bi-person' title='From an admin'></i>
 		{% endif %}
 	</span>
 	<span class='inbox-row-meta'>

@@ -4,7 +4,7 @@ namespace App\Service\Import;
 
 use App\DTO\HolidayCandidate;
 use App\DTO\HolidayDiffRow;
-use App\DTO\ParsedHoliday;
+use App\DTO\DatedName;
 use App\Entity\FixedHoliday;
 use App\Entity\FloatingHoliday;
 use App\Entity\Language;
@@ -12,10 +12,10 @@ use App\Enum\HolidayDiffStatus;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
- * Compares parsed holiday lines against the Polish names already stored, and classifies each one.
+ * Compares a holiday name and date against the Polish names already stored, and classifies it.
  *
- * Read-only by design: it reports, it never writes. The sources this feeds on are blogs and forums,
- * which carry typos, duplicates and invented holidays, so the decision to store a row stays manual.
+ * Read-only by design: it reports, it never writes. What it is fed - agents' proposals - can carry
+ * typos, duplicates and invented holidays, so the decision to store one stays manual.
  *
  * Floating holidays are loaded into the same candidate pool as fixed ones. Skipping them would make
  * every floating holiday the source happened to pin to a concrete date ("Dzień Matki - 26 maja")
@@ -28,15 +28,15 @@ class HolidayDiffService
 	}
 
 	/**
-	 * @param ParsedHoliday[] $parsed
+	 * @param DatedName[] $holidays
 	 * @param HolidayCandidate[]|null $candidates the stored names, when the caller already loaded them
 	 * @return HolidayDiffRow[]
 	 */
-	public function diff(array $parsed, ?array $candidates = null): array
+	public function diff(array $holidays, ?array $candidates = null): array
 	{
 		$candidates ??= $this->candidates();
 		$rows = [];
-		foreach ($parsed as $holiday) {
+		foreach ($holidays as $holiday) {
 			$rows[] = $this->classify($holiday, $candidates);
 		}
 		return $rows;
@@ -45,11 +45,8 @@ class HolidayDiffService
 	/**
 	 * @param HolidayCandidate[] $candidates
 	 */
-	private function classify(ParsedHoliday $holiday, array $candidates): HolidayDiffRow
+	private function classify(DatedName $holiday, array $candidates): HolidayDiffRow
 	{
-		if (!$holiday->parsed) {
-			return new HolidayDiffRow($holiday, HolidayDiffStatus::UNPARSED);
-		}
 		$tokens = HolidayNameMatcher::tokens($holiday->name);
 		$best = null;
 		$bestScore = 0.0;
@@ -84,7 +81,7 @@ class HolidayDiffService
 		return new HolidayDiffRow($holiday, HolidayDiffStatus::DATE_MISMATCH, $best, $bestScore);
 	}
 
-	private function dateMatches(HolidayCandidate $candidate, ParsedHoliday $holiday): bool
+	private function dateMatches(HolidayCandidate $candidate, DatedName $holiday): bool
 	{
 		if ($candidate->kind !== 'fixed') {
 			return false;

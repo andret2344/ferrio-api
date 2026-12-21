@@ -16,7 +16,7 @@ use InvalidArgumentException;
  */
 readonly class AgentProposal
 {
-	/** Same cap as the paste parser's: a longer "name" is a sentence, not a holiday. */
+	/** A longer "name" is a sentence, not a holiday. */
 	public const int MAX_NAME_LENGTH = 120;
 
 	public const int MAX_URL_LENGTH = 2048;

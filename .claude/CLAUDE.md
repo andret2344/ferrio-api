@@ -139,7 +139,7 @@ Rules in `.claude/rules/` load when their files are touched:
 - `admin-search.md` - holiday search page and the Ctrl+K palette.
 - `users-bans.md` - end users, bans, the ban modal.
 - `holiday-detail.md` - holiday list and detail pages, AI generation, Source URL.
-- `holiday-import.md` - `app:holiday:diff` and the import page.
+- `holiday-import.md` - the name matcher and the import page.
 - `agent-proposals.md` - `/agent/*`, agent accounts and limits.
 - `agent-corrections.md` - agent corrections of stored holidays and Inbox → Corrections.
 - `deploy.md` - Docker deploy and what it requires of code.

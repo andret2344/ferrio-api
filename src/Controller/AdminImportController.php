@@ -4,7 +4,6 @@ namespace App\Controller;
 
 use App\DTO\HolidayCandidate;
 use App\DTO\ImportTile;
-use App\Entity\AdminUser;
 use App\Entity\Category;
 use App\Entity\Country;
 use App\Entity\HolidayBlacklistEntry;
@@ -21,14 +20,13 @@ use InvalidArgumentException;
 use RuntimeException;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
 /**
- * The holiday import page: paste a list from a blog, get persistent tiles for what is not stored yet,
- * and settle each one - verify it on the web, add it, reject it onto the blacklist, or drop the tile.
+ * The holiday import page: agents' proposals as persistent tiles for what is not stored yet; the admin
+ * settles each one - verify it on the web, add it, reject it onto the blacklist, or drop the tile.
  *
  * Every tile action answers with the tile re-rendered (`html`), or `html: null` when the tile is gone,
  * so the page swaps it in place and the server stays the only place that decides how a tile looks.
@@ -38,11 +36,6 @@ class AdminImportController extends AbstractController
 {
 	public const string CSRF_TOKEN_ID = 'holiday_import';
 
-	/** Generous for a pasted blog page, small enough that a mistaken paste of a whole book is refused. */
-	private const int MAX_TEXT_LENGTH = 200_000;
-
-	private const string RESULT_FLASH = 'import_result';
-
 	public function __construct(
 		private readonly HolidayImportService   $importService,
 		private readonly EntityManagerInterface $entityManager,
@@ -51,14 +44,8 @@ class AdminImportController extends AbstractController
 	}
 
 	#[Route('/import', name: '', methods: ['GET'])]
-	public function index(Request $request): Response
+	public function index(): Response
 	{
-		$result = null;
-		$flashes = $request->getSession()->getFlashBag()->get(self::RESULT_FLASH);
-		if ($flashes !== []) {
-			$result = $flashes[0];
-		}
-
 		$tiles = $this->tileViews($this->importService->tiles());
 		$agents = [];
 		$countries = [];
@@ -77,36 +64,10 @@ class AdminImportController extends AbstractController
 
 		return $this->render('admin/import/index.html.twig', [
 			'tiles' => $tiles,
-			'result' => $result,
 			'reasons' => BlacklistReason::cases(),
 			'agentNames' => array_keys($agents),
 			'countryNames' => $countries,
 		]);
-	}
-
-	#[Route('/import', name: '_paste', methods: ['POST'])]
-	public function paste(Request $request): RedirectResponse
-	{
-		if (!$this->isCsrfTokenValid(self::CSRF_TOKEN_ID, (string)$request->request->get('_token', ''))) {
-			$this->addFlash('error', 'The form expired - paste the text again.');
-			return $this->redirectToRoute('admin_import');
-		}
-		$text = (string)$request->request->get('text', '');
-		if (trim($text) === '') {
-			$this->addFlash('error', 'Paste some text first.');
-			return $this->redirectToRoute('admin_import');
-		}
-		if (mb_strlen($text) > self::MAX_TEXT_LENGTH) {
-			$this->addFlash('error', sprintf('The text is too long - paste at most %d characters at once.', self::MAX_TEXT_LENGTH));
-			return $this->redirectToRoute('admin_import');
-		}
-
-		$pastedBy = $this->getUser();
-		if (!$pastedBy instanceof AdminUser) {
-			$pastedBy = null;
-		}
-		$this->addFlash(self::RESULT_FLASH, $this->importService->import($text, $pastedBy)->toArray());
-		return $this->redirectToRoute('admin_import');
 	}
 
 	#[Route('/import/blacklist', name: '_blacklist', methods: ['GET'])]
@@ -525,7 +486,8 @@ class AdminImportController extends AbstractController
 
 	/**
 	 * Who handed the import this holiday, each once, in the order they first did: agents by their
-	 * account name, admins by username (a paste). Tiles from before submissions were recorded have none.
+	 * account name, admins by username (their pastes, from before pasting was removed). Tiles from
+	 * before submissions were recorded have none.
 	 *
 	 * @return list<array{name: string, kind: string, count: int}>
 	 */

@@ -12,8 +12,8 @@
 		{% include 'components/topbar.html.twig' with {pageTitle: 'Rejected holidays', toolbar: blacklistToolbar} %}
 		<div class='manage-content'>
 			<p class='import-muted'>
-				Names rejected on the import page. A paste skips each of them, and every name the matcher
-				reads as the same holiday. Restoring one lets it come back as a tile on the next paste.
+				Names rejected on the import page. An agent proposing one of them, or any name the matcher
+				reads as the same holiday, gets "rejected". Restoring one lets it come back as a tile.
 			</p>
 			{% if entries is empty %}
 				<div class='text-center text-muted py-5'>Nothing rejected yet.</div>

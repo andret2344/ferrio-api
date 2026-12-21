@@ -60,7 +60,7 @@ Isolation is structural - keep it that way:
   no token outside `/agent`. It skips by path, not by firewall, so widening the `agent` firewall fails
   it; `firebase` routes are skipped because the Firebase test double accepts any token.
 
-Data: every holiday that reaches a tile - agent submission or admin paste - is a
+Data: every holiday that reaches a tile - an agent submission, or an admin paste from before pasting was removed - is a
 `HolidayImportSubmission` (who, name, date, `source_url`, `verdict` at submit time). It refers to the
 tile by a plain `candidate_id` with no FK, because tiles are deleted (Remove, prune) and the history
 must survive. Its current `SubmissionFate` is computed on read (`HolidayImportService::fates`), never
@@ -94,11 +94,11 @@ Rules the code relies on:
   the verdict is `conflict` (200, nothing filed, counts only toward the backstop) with what it
   matched - a stored holiday in full, another proposal by name and countries only. The agent resends
   with `conflict_resolution` `same` / `distinct` + `conflict_reason`. `distinct` from a stored holiday
-  is kept on the tile (`distinct_from`, also a decision `pruneResolved` keeps); the panel would keep them
+  is kept on the tile (`distinct_from`); the panel would keep them
   apart anyway (`TileEvaluator` - another country is another holiday), but the record lets a later agent
   of that country skip the question. `same` links the tile to that holiday, the only way the panel
   compares a tile with a holiday of another country. A tile already distinct from it for the
   agent's country takes later proposals without asking. Among tiles sharing a name: with a country the
-  one carrying it, else one without countries; without a country (and every paste) the oldest. The
+  one carrying it, else one without countries; without a country the oldest. The
   blacklist is checked after the conflict and cannot be answered away. An answer sent where nothing
   conflicted is not stored: it would show in the panel as a decision about no holiday.

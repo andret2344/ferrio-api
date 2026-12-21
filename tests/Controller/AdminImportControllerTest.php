@@ -10,6 +10,7 @@ use App\Tests\Fixture\CountryFixture;
 use App\Tests\Fixture\FixedHolidayFixture;
 use App\Tests\Fixture\FloatingHolidayFixture;
 use App\Tests\Fixture\PolishHolidayFixture;
+use App\Tests\Trait\ImportTileTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use Liip\TestFixturesBundle\Services\DatabaseToolCollection;
 use Liip\TestFixturesBundle\Services\DatabaseTools\AbstractDatabaseTool;
@@ -22,6 +23,8 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 class AdminImportControllerTest extends WebTestCase
 {
+	use ImportTileTrait;
+
 	private KernelBrowser $client;
 	private AbstractDatabaseTool $databaseTool;
 
@@ -54,34 +57,34 @@ class AdminImportControllerTest extends WebTestCase
 		unset($this->databaseTool);
 	}
 
-	public function testEmptyPageOffersThePasteForm(): void
+	public function testEmptyPageSaysThereIsNothingToDecide(): void
 	{
 		$crawler = $this->client->request('GET', '/admin/import');
 
 		$this->assertResponseIsSuccessful();
-		self::assertCount(1, $crawler->filter('form textarea[name="text"]'));
 		self::assertCount(1, $crawler->filter('[data-import-empty]'));
+		self::assertCount(0, $crawler->filter('#importPasteModal'), 'No paste form any more');
 	}
 
-	public function testPasteShowsTheSummaryAndTheTiles(): void
+	public function testPasteIsGone(): void
 	{
-		$this->paste(implode("\n", [
-			'1 marca - Dzień Pierwszy Marca',
-			'3 kwietnia - Dzień Kota',
-			'5 marca - Dzień Pierwszy Marca',
-			'32 stycznia - Święto Nieistniejące',
-		]));
+		$this->client->request('POST', '/admin/import', ['text' => '3 kwietnia - Dzień Kota']);
 
-		$this->assertResponseRedirects('/admin/import');
-		$crawler = $this->client->followRedirect();
+		$this->assertResponseStatusCodeSame(405);
+	}
+
+	public function testPageShowsTheTilesAndAddNamesOne(): void
+	{
+		$this->tileFor('Dzień Kota', 3, 4);
+		$this->tileFor('Dzień Pierwszy Marca', 5, 3);
+
+		$crawler = $this->client->request('GET', '/admin/import');
+
 		$this->assertResponseIsSuccessful();
-
-		self::assertStringContainsString('2 new,', preg_replace('/\s+/', ' ', $crawler->filter('.import-result')->text()));
 		self::assertCount(2, $crawler->filter('[data-import-tile]'));
 		self::assertCount(2, $crawler->filter('[data-import-row]'));
 		self::assertCount(1, $crawler->filter('.import-tile-missing'));
 		self::assertCount(1, $crawler->filter('.import-tile-date_mismatch'));
-		self::assertStringContainsString('32 stycznia', $crawler->filter('#import-unparsed')->text());
 
 		// "Add" names the tile; the form reads the rest from it.
 		$tileId = $crawler->filter('.import-tile-missing')->attr('data-import-tile');
@@ -93,41 +96,9 @@ class AdminImportControllerTest extends WebTestCase
 		self::assertSame('4', $form->filter('#meta-month')->attr('value'));
 	}
 
-	public function testTilesSurviveLeavingThePage(): void
-	{
-		$this->paste('3 kwietnia - Dzień Kota');
-		$this->client->followRedirect();
-		$this->client->request('GET', '/admin/stats/holidays');
-
-		$crawler = $this->client->request('GET', '/admin/import');
-
-		// The tile is still there; the paste summary was shown once and is gone.
-		self::assertCount(1, $crawler->filter('[data-import-tile]'));
-		self::assertCount(0, $crawler->filter('.import-result'));
-	}
-
-	public function testTileShowsWhoPastedIt(): void
-	{
-		$this->paste('3 kwietnia - Dzień Kota');
-		$crawler = $this->client->followRedirect();
-
-		$contributors = $crawler->filter('[data-import-tile] .import-contributor');
-		self::assertCount(1, $contributors);
-		self::assertSame('admin', trim($contributors->text()));
-		self::assertStringContainsString('import-contributor-admin', (string)$contributors->attr('class'));
-	}
-
-	public function testEmptyPasteIsRefused(): void
-	{
-		$this->paste('   ');
-
-		$crawler = $this->client->followRedirect();
-		self::assertStringContainsString('Paste some text first.', $crawler->filter('.alert-danger')->text());
-	}
-
 	public function testRemoveDropsTheTile(): void
 	{
-		$tile = $this->tileFor('3 kwietnia - Dzień Kota');
+		$tile = $this->tileFor('Dzień Kota', 3, 4);
 
 		$this->postJson(sprintf('/admin/api/import/%d/remove', $tile), []);
 
@@ -138,7 +109,7 @@ class AdminImportControllerTest extends WebTestCase
 
 	public function testRejectNeedsACommentForOtherAndThenLandsOnTheBlacklist(): void
 	{
-		$tile = $this->tileFor('3 kwietnia - Dzień Kota');
+		$tile = $this->tileFor('Dzień Kota', 3, 4);
 
 		$this->postJson(sprintf('/admin/api/import/%d/reject', $tile), ['reason' => 'other', 'comment' => '']);
 		$this->assertResponseStatusCodeSame(400);
@@ -155,7 +126,7 @@ class AdminImportControllerTest extends WebTestCase
 
 	public function testRestoreRemovesTheBlacklistEntry(): void
 	{
-		$tile = $this->tileFor('3 kwietnia - Dzień Kota');
+		$tile = $this->tileFor('Dzień Kota', 3, 4);
 		$this->postJson(sprintf('/admin/api/import/%d/reject', $tile), ['reason' => 'invented']);
 		$entry = $this->entityManager()->getRepository(HolidayBlacklistEntry::class)->findOneBy(['name' => 'Dzień Kota']);
 		self::assertNotNull($entry);
@@ -169,7 +140,7 @@ class AdminImportControllerTest extends WebTestCase
 
 	public function testIgnoreHidesTheDateConflict(): void
 	{
-		$tile = $this->tileFor('5 marca - Dzień Pierwszy Marca');
+		$tile = $this->tileFor('Dzień Pierwszy Marca', 5, 3);
 
 		$this->postJson(sprintf('/admin/api/import/%d/ignore', $tile), []);
 
@@ -179,7 +150,7 @@ class AdminImportControllerTest extends WebTestCase
 
 	public function testDifferentHolidayTurnsTheDateConflictIntoATileToAdd(): void
 	{
-		$tile = $this->tileFor('5 marca - Dzień Pierwszy Marca');
+		$tile = $this->tileFor('Dzień Pierwszy Marca', 5, 3);
 
 		$this->postJson(sprintf('/admin/api/import/%d/distinct', $tile), []);
 
@@ -202,7 +173,7 @@ class AdminImportControllerTest extends WebTestCase
 			"UPDATE fixed_holiday SET name = ? WHERE language_code = 'pl' AND name = ?",
 			[PolishHolidayFixture::FIXED_0301_NAME, PolishHolidayFixture::FIXED_0314_NAME]
 		);
-		$tile = $this->tileFor('5 marca - Dzień Pierwszy Marca');
+		$tile = $this->tileFor('Dzień Pierwszy Marca', 5, 3);
 
 		$this->postJson(sprintf('/admin/api/import/%d/distinct', $tile), []);
 
@@ -216,7 +187,7 @@ class AdminImportControllerTest extends WebTestCase
 
 	public function testDifferentHolidayNeedsADateConflict(): void
 	{
-		$tile = $this->tileFor('3 kwietnia - Dzień Kota');
+		$tile = $this->tileFor('Dzień Kota', 3, 4);
 
 		$this->postJson(sprintf('/admin/api/import/%d/distinct', $tile), []);
 
@@ -225,7 +196,7 @@ class AdminImportControllerTest extends WebTestCase
 
 	public function testVerifyStoresAndRendersTheVerdict(): void
 	{
-		$tile = $this->tileFor('3 kwietnia - Dzień Kota');
+		$tile = $this->tileFor('Dzień Kota', 3, 4);
 		static::getContainer()->set(HttpClientInterface::class, new MockHttpClient(new MockResponse(json_encode([
 			'stop_reason' => 'end_turn',
 			'content' => [
@@ -261,7 +232,7 @@ class AdminImportControllerTest extends WebTestCase
 	 */
 	public function testVerifyReleasesTheSessionWhileTheModelIsAsked(): void
 	{
-		$tile = $this->tileFor('3 kwietnia - Dzień Kota');
+		$tile = $this->tileFor('Dzień Kota', 3, 4);
 		$sessionOpen = null;
 		static::getContainer()->set(HttpClientInterface::class, new MockHttpClient(function () use (&$sessionOpen): MockResponse {
 			$sessionOpen = static::getContainer()->get('request_stack')->getMainRequest()->getSession()->isStarted();
@@ -288,7 +259,7 @@ class AdminImportControllerTest extends WebTestCase
 
 	public function testVerifyApiFailureIsReportedAndNothingIsStored(): void
 	{
-		$tile = $this->tileFor('3 kwietnia - Dzień Kota');
+		$tile = $this->tileFor('Dzień Kota', 3, 4);
 		static::getContainer()->set(HttpClientInterface::class, new MockHttpClient(new MockResponse(
 			json_encode(['error' => ['message' => 'Overloaded']]),
 			['http_code' => 529]
@@ -302,7 +273,7 @@ class AdminImportControllerTest extends WebTestCase
 
 	public function testActionsNeedTheCsrfToken(): void
 	{
-		$tile = $this->tileFor('3 kwietnia - Dzień Kota');
+		$tile = $this->tileFor('Dzień Kota', 3, 4);
 
 		$this->client->request('POST', sprintf('/admin/api/import/%d/remove', $tile), [], [], [
 			'CONTENT_TYPE' => 'application/json',
@@ -347,22 +318,9 @@ class AdminImportControllerTest extends WebTestCase
 		$this->assertResponseRedirects('http://localhost/');
 	}
 
-	private function paste(string $text): void
+	private function tileFor(string $name, int $day, int $month): int
 	{
-		$crawler = $this->client->request('GET', '/admin/import');
-		$token = $crawler->filter('#importPasteModal input[name="_token"]')->attr('value');
-		$this->client->request('POST', '/admin/import', ['text' => $text, '_token' => $token]);
-	}
-
-	/**
-	 * Pastes one line and returns the id of the tile it made.
-	 */
-	private function tileFor(string $line): int
-	{
-		$this->paste($line);
-		$tile = $this->entityManager()->getRepository(HolidayImportCandidate::class)->findOneBy([], ['id' => 'DESC']);
-		self::assertNotNull($tile);
-		return $tile->id;
+		return self::createTile($this->entityManager(), $name, $day, $month)->id;
 	}
 
 	/**

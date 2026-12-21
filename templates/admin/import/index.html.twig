@@ -8,42 +8,6 @@
 		{% include 'components/topbar.html.twig' with {pageTitle: 'New holidays'} %}
 		<div class='manage-content'>
 
-			{% for message in app.flashes('error') %}
-				<div class='alert alert-danger alert-dismissible fade show' role='alert'>
-					{{ message }}
-					<button type='button' class='btn-close' data-bs-dismiss='alert' aria-label='Close'></button>
-				</div>
-			{% endfor %}
-
-			{% if result %}
-				<div class='import-result'>
-					<div>
-						Paste: <strong>{{ result.created }}</strong> new,
-						<strong>{{ result.merged }}</strong> added to existing proposals,
-						<strong>{{ result.already_stored }}</strong> already stored.
-						{% if result.unparsed is not empty %}
-							<a href='#import-unparsed' class='translation-link'>{{ result.unparsed|length }} unreadable</a>
-						{% endif %}
-					</div>
-					{% if result.blacklisted is not empty %}
-						<details class='import-result-skipped'>
-							<summary>Skipped {{ result.blacklisted|length }} previously rejected</summary>
-							<ul>
-								{% for skipped in result.blacklisted %}
-									<li>
-										{{ skipped.name }}
-										{% if skipped.rejected_as != skipped.name %}
-											<span class='import-muted'>as “{{ skipped.rejected_as }}”</span>
-										{% endif %}
-										<span class='import-muted'>- {{ skipped.reason }}</span>
-									</li>
-								{% endfor %}
-							</ul>
-						</details>
-					{% endif %}
-				</div>
-			{% endif %}
-
 			<div class='inbox-toolbar'>
 				<input type='search' class='form-control manage-input' placeholder='Filter by name' data-inbox-filter='name'
 				       aria-label='Filter by name'>
@@ -56,7 +20,6 @@
 				</select>
 				<select class='form-select manage-input' data-inbox-filter='source' aria-label='Source'>
 					<option value=''>Any source</option>
-					<option value='paste'>Pastes</option>
 					{% for agent in agentNames %}
 						<option value='{{ agent }}'>{{ agent }}</option>
 					{% endfor %}
@@ -75,10 +38,6 @@
 					{% endfor %}
 				</select>
 				<span class='import-muted ms-auto' data-inbox-count>{{ tiles|length }} waiting</span>
-				<button type='button' class='btn btn-sm btn-outline-light' data-bs-toggle='modal' data-bs-target='#importPasteModal'
-				        title='Paste a holiday list from a blog'>
-					<i class='bi bi-clipboard-plus me-1'></i>Paste
-				</button>
 				<a class='btn btn-sm btn-outline-light' href='{{ path('admin_import_blacklist') }}' title='Rejected holidays'>
 					<i class='bi bi-slash-circle'></i>
 				</a>
@@ -86,7 +45,7 @@
 
 			{% if tiles is empty %}
 				<div class='text-center text-muted py-5' data-import-empty>
-					Nothing to decide. Agents' proposals and pasted lists show up here.
+					Nothing to decide. Agents' proposals show up here.
 				</div>
 			{% endif %}
 			<div class='inbox{{ tiles is empty ? ' d-none' : '' }}' data-inbox>
@@ -102,44 +61,8 @@
 					{% endfor %}
 				</div>
 			</div>
-
-			{% if result and result.unparsed is not empty %}
-				<section class='import-unparsed' id='import-unparsed'>
-					<h2 class='import-section-title'>Looks like a date, could not be read</h2>
-					<ul>
-						{% for line in result.unparsed %}
-							<li><span class='import-muted'>line {{ line.line }}:</span> {{ line.text }}</li>
-						{% endfor %}
-					</ul>
-				</section>
-			{% endif %}
 		</div>
 	</main>
-
-	<div class='modal fade' id='importPasteModal' tabindex='-1' aria-labelledby='importPasteTitle' aria-hidden='true'>
-		<div class='modal-dialog modal-dialog-centered modal-lg'>
-			<form method='post' action='{{ path('admin_import_paste') }}' class='modal-content bg-dark text-light'>
-				<input type='hidden' name='_token' value='{{ csrf_token('holiday_import') }}'>
-				<div class='modal-header'>
-					<h5 class='modal-title' id='importPasteTitle'>Paste a holiday list</h5>
-					<button type='button' class='btn-close btn-close-white' data-bs-dismiss='modal' aria-label='Close'></button>
-				</div>
-				<div class='modal-body'>
-					<label class='form-label' for='import-text'>
-						Only the list from a blog or forum, not the whole page. Lines are compared with the stored
-						Polish names; nothing is saved as a holiday.
-					</label>
-					<textarea id='import-text' name='text' class='form-control manage-input' rows='12'
-					          placeholder='1 stycznia - Światowy Dzień Pokoju&#10;14 marca - Dzień Liczby Pi&#10;…'
-					          required></textarea>
-				</div>
-				<div class='modal-footer'>
-					<button type='button' class='btn btn-outline-light' data-bs-dismiss='modal'>Cancel</button>
-					<button type='submit' class='btn btn-primary'><i class='bi bi-funnel me-1'></i>Compare</button>
-				</div>
-			</form>
-		</div>
-	</div>
 
 	<div class='modal fade' id='importRejectModal' tabindex='-1' aria-labelledby='importRejectTitle' aria-hidden='true'>
 		<div class='modal-dialog modal-dialog-centered'>
@@ -150,7 +73,7 @@
 				</div>
 				<div class='modal-body'>
 					<p class='import-muted mb-3'>
-						Goes onto the blacklist: later pastes skip this name and its variants.
+						Goes onto the blacklist: later proposals of this name and its variants are rejected.
 						You can restore it from the Blacklist page.
 					</p>
 					{% for reason in reasons %}

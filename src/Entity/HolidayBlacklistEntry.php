@@ -7,9 +7,9 @@ use DateTimeImmutable;
 use Doctrine\ORM\Mapping as ORM;
 
 /**
- * A holiday name the admin rejected on the import page. Later pastes skip every name the matcher
- * considers the same - a reworded or re-declined variant of a rejected name stays rejected - and
- * report how many they skipped, so nothing disappears silently.
+ * A holiday name the admin rejected on the import page. Later proposals of every name the matcher
+ * considers the same - a reworded or re-declined variant of a rejected name stays rejected - get the
+ * `rejected` verdict.
  *
  * Polish names only, like the import itself: the other languages are translations, not sources.
  */

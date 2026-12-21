@@ -403,7 +403,7 @@ function initBlacklistPage(page: HTMLElement): void {
         try {
             await postJson(button.dataset.restoreUrl ?? '', token, {});
             button.closest('[data-blacklist-row]')?.remove();
-            showToast('success', 'Restored - it can come back as a tile on the next paste.');
+            showToast('success', 'Restored - an agent can propose it again.');
         } catch (error) {
             button.disabled = false;
             showToast('danger', error instanceof Error ? error.message : 'Request failed.');

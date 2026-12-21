@@ -44,7 +44,7 @@
 		<span class='import-status import-status-{{ status }}'>{{ tile.status.label }}</span>
 		{% for contributor in tile.contributors %}
 			<span class='import-contributor import-contributor-{{ contributor.kind }}'
-			      title='{{ contributor.kind == 'agent' ? 'Proposed by the agent' : 'Pasted by' }} {{ contributor.name }}{{ contributor.count > 1 ? ', ' ~ contributor.count ~ ' times' : '' }}'>
+			      title='{{ contributor.kind == 'agent' ? 'Proposed by the agent' : 'Added by' }} {{ contributor.name }}{{ contributor.count > 1 ? ', ' ~ contributor.count ~ ' times' : '' }}'>
 				<i class='bi {{ contributor.kind == 'agent' ? 'bi-robot' : 'bi-person' }}'></i>{{ contributor.name }}
 			</span>
 		{% endfor %}

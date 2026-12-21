@@ -15,7 +15,7 @@ use App\Enum\ImportCandidateStatus;
  * Names are compared by `HolidayNameMatcher` only; the country decides which of the same-name holidays
  * may be this one. A stored holiday of another country than the tile's is a different holiday by
  * default - one name ("Święto Niepodległości") is stored for many countries - and is only reported
- * as `elsewhere`. A country missing on either side (a paste, an international holiday) rules nothing
+ * as `elsewhere`. A country missing on either side (an agent that gave none, an international holiday) rules nothing
  * out. An explicit link ("This is it", an agent's `same`) wins over both.
  */
 final readonly class TileEvaluator

@@ -3,7 +3,7 @@
 namespace App\Enum;
 
 /**
- * Why a pasted holiday was rejected. A fixed list rather than free text, so the blacklist stays
+ * Why a proposed holiday was rejected. A fixed list rather than free text, so the blacklist stays
  * filterable a year from now; OTHER exists for the cases the list does not cover and is the one
  * reason that cannot stand without a comment - "other" alone records nothing.
  */

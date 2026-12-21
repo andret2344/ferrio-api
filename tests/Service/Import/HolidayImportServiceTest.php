@@ -13,6 +13,7 @@ use App\Tests\Fixture\CountryFixture;
 use App\Tests\Fixture\FixedHolidayFixture;
 use App\Tests\Fixture\FloatingHolidayFixture;
 use App\Tests\Fixture\PolishHolidayFixture;
+use App\Tests\Trait\ImportTileTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use InvalidArgumentException;
 use Liip\TestFixturesBundle\Services\DatabaseToolCollection;
@@ -21,11 +22,14 @@ use Override;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
+ * Tiles are made directly (ImportTileTrait); how agents' proposals land on them is AgentProposal*Test's.
  * The stored Polish rows are 01.03 "Dzień Pierwszy Marca", 14.03 "Dzień Liczby Pi" and the floating
  * "Święto Ruchome" (PolishHolidayFixture).
  */
 class HolidayImportServiceTest extends KernelTestCase
 {
+	use ImportTileTrait;
+
 	private HolidayImportService $import;
 	private EntityManagerInterface $entityManager;
 	private AbstractDatabaseTool $databaseTool;
@@ -57,104 +61,43 @@ class HolidayImportServiceTest extends KernelTestCase
 		unset($this->databaseTool);
 	}
 
-	public function testOnlyUnsettledLinesBecomeTiles(): void
-	{
-		$result = $this->import->import(implode("\r\n", [
-			'1 marca - Dzień Pierwszy Marca',
-			'7 lipca - Święto Ruchome',
-			'3 kwietnia - Dzień Zupełnie Innego Wydarzenia',
-			'32 stycznia - Święto Nieistniejące',
-		]));
-
-		self::assertSame(1, $result->created);
-		self::assertSame(0, $result->merged);
-		self::assertSame(2, $result->alreadyStored);
-		self::assertSame([['line' => 4, 'text' => '32 stycznia - Święto Nieistniejące']], $result->unparsed);
-
-		$tiles = $this->import->tiles();
-		self::assertCount(1, $tiles);
-		self::assertSame(ImportCandidateStatus::MISSING, $tiles[0]->status);
-		self::assertSame('Dzień Zupełnie Innego Wydarzenia', $tiles[0]->candidate->name);
-	}
-
-	public function testRewordedNameFromAnotherPasteLandsOnTheSameTile(): void
-	{
-		$this->import->import('3 kwietnia - Dzień Kota');
-		$result = $this->import->import('3 kwietnia - Światowy Dzień Kotów');
-
-		self::assertSame(0, $result->created);
-		self::assertSame(1, $result->merged);
-		$tiles = $this->import->tiles();
-		self::assertCount(1, $tiles);
-		self::assertSame('Dzień Kota', $tiles[0]->candidate->name);
-		self::assertSame(['3.4' => 2], $tiles[0]->candidate->dates);
-	}
-
-	public function testDateCountsOncePerPaste(): void
-	{
-		// A source listing the same holiday twice is still one source.
-		$result = $this->import->import("3 kwietnia - Dzień Kota\r\n3 kwietnia - Dzień Kotów");
-
-		self::assertSame(1, $result->created);
-		self::assertSame(1, $result->merged);
-		self::assertSame(['3.4' => 1], $this->import->tiles()[0]->candidate->dates);
-	}
-
-	public function testDisagreeingDatesStayOnOneTile(): void
-	{
-		$this->import->import("3 kwietnia - Dzień Kota\r\n4 kwietnia - Dzień Kota");
-		$this->import->import('4 kwietnia - Dzień Kota');
-
-		$tiles = $this->import->tiles();
-		self::assertCount(1, $tiles);
-		self::assertSame(
-			[['day' => 4, 'month' => 4, 'count' => 2], ['day' => 3, 'month' => 4, 'count' => 1]],
-			$tiles[0]->candidate->sortedDates()
-		);
-	}
-
-	public function testRejectedNameAndItsVariantsAreSkippedAndReported(): void
-	{
-		$this->import->import('3 kwietnia - Dzień Kota');
-		$this->import->reject($this->import->tiles()[0]->candidate, BlacklistReason::INVENTED, null);
-
-		$result = $this->import->import('3 kwietnia - Światowy Dzień Kotów');
-
-		self::assertSame(0, $result->created);
-		self::assertSame([[
-			'name' => 'Światowy Dzień Kotów',
-			'rejected_as' => 'Dzień Kota',
-			'reason' => BlacklistReason::INVENTED->label(),
-		]], $result->blacklisted);
-		self::assertSame([], $this->import->tiles());
-	}
-
 	public function testOtherReasonNeedsAComment(): void
 	{
-		$this->import->import('3 kwietnia - Dzień Kota');
-		$candidate = $this->import->tiles()[0]->candidate;
+		$candidate = self::createTile($this->entityManager, 'Dzień Kota', 3, 4);
 
 		$this->expectException(InvalidArgumentException::class);
 		$this->import->reject($candidate, BlacklistReason::OTHER, '   ');
 	}
 
+	public function testRejectMovesTheNameOntoTheBlacklist(): void
+	{
+		$candidate = self::createTile($this->entityManager, 'Dzień Kota', 3, 4);
+
+		$entry = $this->import->reject($candidate, BlacklistReason::INVENTED, null);
+
+		self::assertSame('Dzień Kota', $entry->name);
+		self::assertSame([], $this->import->tiles());
+	}
+
 	public function testIgnoredDateConflictStaysIgnoredUntilANewDateArrives(): void
 	{
-		$this->import->import('5 marca - Dzień Pierwszy Marca');
+		$candidate = self::createTile($this->entityManager, 'Dzień Pierwszy Marca', 5, 3);
 		$tile = $this->import->tiles()[0];
 		self::assertSame(ImportCandidateStatus::DATE_MISMATCH, $tile->status);
 		self::assertSame(PolishHolidayFixture::FIXED_0301_NAME, $tile->match?->name);
 		self::assertSame([['day' => 5, 'month' => 3, 'count' => 1]], $tile->conflictingDates);
 
-		$this->import->ignoreConflicts($tile->candidate);
+		$this->import->ignoreConflicts($candidate);
 		self::assertSame([], $this->import->tiles());
 
-		// The same conflict again: still ignored, and the row is kept for that decision.
-		$this->import->import('5 marca - Dzień Pierwszy Marca');
+		// The same conflict again: still ignored.
+		$candidate->addDate(5, 3);
+		$this->entityManager->flush();
 		self::assertSame([], $this->import->tiles());
 
 		// A date nobody gave before is new information.
-		$this->import->import('6 marca - Dzień Pierwszy Marca');
+		$candidate->addDate(6, 3);
+		$this->entityManager->flush();
 		$tiles = $this->import->tiles();
 		self::assertCount(1, $tiles);
 		self::assertSame([['day' => 6, 'month' => 3, 'count' => 1]], $tiles[0]->conflictingDates);
@@ -162,7 +105,7 @@ class HolidayImportServiceTest extends KernelTestCase
 
 	public function testCloseNameOffersStoredHolidaysAndALinkSettlesIt(): void
 	{
-		$this->import->import('14 marca - Dzień Liczby Pi i Matematyki');
+		self::createTile($this->entityManager, 'Dzień Liczby Pi i Matematyki', 14, 3);
 		$tile = $this->import->tiles()[0];
 
 		self::assertSame(ImportCandidateStatus::AMBIGUOUS, $tile->status);
@@ -172,23 +115,21 @@ class HolidayImportServiceTest extends KernelTestCase
 
 		$this->import->link($tile->candidate, $stored->kind, $stored->metadataId);
 
-		// Same date as the stored holiday, so nothing is left to decide - and the alias is remembered.
-		self::assertSame([], $this->import->tiles());
-		$this->import->import('14 marca - Dzień Liczby Pi i Matematyki');
+		// Same date as the stored holiday, so nothing is left to decide.
 		self::assertSame([], $this->import->tiles());
 	}
 
 	public function testLinkToAMissingHolidayIsRefused(): void
 	{
-		$this->import->import('3 kwietnia - Dzień Kota');
+		$candidate = self::createTile($this->entityManager, 'Dzień Kota', 3, 4);
 
 		$this->expectException(InvalidArgumentException::class);
-		$this->import->link($this->import->tiles()[0]->candidate, 'fixed', 999999);
+		$this->import->link($candidate, 'fixed', 999999);
 	}
 
-	public function testTileDisappearsOnceItsHolidayIsStoredAndTheNextPastePrunesIt(): void
+	public function testTileDisappearsOnceItsHolidayIsStored(): void
 	{
-		$this->import->import('3 kwietnia - Dzień Zupełnie Innego Wydarzenia');
+		self::createTile($this->entityManager, 'Dzień Zupełnie Innego Wydarzenia', 3, 4);
 		self::assertCount(1, $this->import->tiles());
 
 		$polish = $this->entityManager->getRepository(Language::class)->find(Language::DEFAULT_CODE);
@@ -198,28 +139,22 @@ class HolidayImportServiceTest extends KernelTestCase
 		$this->entityManager->flush();
 
 		self::assertSame([], $this->import->tiles());
-
-		$this->import->import('3 kwietnia - Dzień Kota');
-		$names = array_map(
-			fn(HolidayImportCandidate $candidate) => $candidate->name,
-			$this->entityManager->getRepository(HolidayImportCandidate::class)->findAll()
-		);
-		self::assertSame(['Dzień Kota'], $names);
 	}
 
-	public function testRemovedTileComesBackOnTheNextPaste(): void
+	public function testRemoveDeletesTheTile(): void
 	{
-		$this->import->import('3 kwietnia - Dzień Kota');
-		$this->import->remove($this->import->tiles()[0]->candidate);
-		self::assertSame([], $this->import->tiles());
+		$candidate = self::createTile($this->entityManager, 'Dzień Kota', 3, 4);
 
-		$this->import->import('3 kwietnia - Dzień Kota');
-		self::assertCount(1, $this->import->tiles());
+		$this->import->remove($candidate);
+
+		self::assertSame([], $this->entityManager->getRepository(HolidayImportCandidate::class)->findAll());
 	}
 
 	public function testTilesAreInCalendarOrder(): void
 	{
-		$this->import->import("20 grudnia - Dzień Kota\r\n2 lutego - Dzień Psa\r\n2 lutego - Dzień Chomika");
+		self::createTile($this->entityManager, 'Dzień Kota', 20, 12);
+		self::createTile($this->entityManager, 'Dzień Psa', 2, 2);
+		self::createTile($this->entityManager, 'Dzień Chomika', 2, 2);
 
 		$names = array_map(fn($tile) => $tile->candidate->name, $this->import->tiles());
 		self::assertSame(['Dzień Chomika', 'Dzień Psa', 'Dzień Kota'], $names);

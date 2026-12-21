@@ -9,10 +9,11 @@ use DateTimeImmutable;
 use Doctrine\ORM\Mapping as ORM;
 
 /**
- * One holiday handed to the import by someone: an agent through `/agent/proposals`, or an admin
- * pasting a list. It is the record of who proposed what, and it has to outlive the tile.
+ * One holiday handed to the import by someone: an agent through `/agent/proposals`, or - before the
+ * paste was removed - an admin pasting a list. It is the record of who proposed what, and it has to
+ * outlive the tile.
  *
- * Tiles come and go - "Remove" deletes one, a paste prunes the resolved ones - so the tile is
+ * Tiles come and go - "Remove" and "Reject" delete one - so the tile is
  * referenced by a plain `candidate_id` with no foreign key: a missing tile is an answer ("the tile is
  * gone"), not a broken row, and no cascade can take the history with it.
  */
