@@ -9,6 +9,21 @@
 	{%- if holiday.kind == 'floating' %} &middot; floating{% elseif holiday.day %} &middot; {{ holiday.day }} {{ months[holiday.month - 1] }}{% endif %}
 	{%- if holiday.country %} &middot; <span title='{{ holiday.country.name }}'>{{ holiday.country.code }}</span>{% endif %}
 {% endmacro %}
+{% macro verdict(conflict) %}
+	{%- set decided -%}
+		<span class='import-contributor import-contributor-agent'><i class='bi bi-robot'></i>{{ conflict.by }}</span>
+		decided:
+		{% if conflict.resolution == 'distinct' %}<strong>a different holiday</strong>{% else %}<strong>the same holiday</strong>{% endif %}
+	{%- endset -%}
+	{% if conflict.reason %}
+		<details class='inbox-verdict'>
+			<summary>{{ decided }}</summary>
+			<div class='inbox-conflict-reason'>{{ conflict.reason }}</div>
+		</details>
+	{% else %}
+		<div class='inbox-verdict'>{{ decided }}</div>
+	{% endif %}
+{% endmacro %}
 {% import _self as view %}
 {% set conflictKeys = tile.conflictingDates|map(d => d.day ~ '.' ~ d.month) %}
 <article class='import-tile inbox-detail import-tile-{{ status }}' data-import-tile='{{ tile.id }}' hidden
@@ -60,36 +75,55 @@
 		{% endfor %}
 	</div>
 
-	{% if tile.conflicts is not empty or tile.distinctFrom is not empty %}
+	{% if tile.elsewhere is not empty or tile.otherConflicts is not empty %}
 		<section class='inbox-section'>
-			<h3 class='inbox-section-title'><i class='bi bi-signpost-split'></i>Country conflict</h3>
-			{% for conflict in tile.conflicts %}
+			<h3 class='inbox-section-title'>
+				<i class='bi bi-globe2'></i>Same name in other countries
+				<span class='import-muted inbox-section-hint'>kept apart as different holidays</span>
+			</h3>
+			{% for conflict in tile.otherConflicts %}
 				<div class='inbox-conflict'>
 					Name matched <strong>{{ conflict.with }}</strong>{{ conflict.withTile ? ' (another proposal)' : '' }},
 					but the countries differ.
-					<span class='import-contributor import-contributor-agent'><i class='bi bi-robot'></i>{{ conflict.by }}</span>
-					decided:
-					{% if conflict.resolution == 'distinct' %}
-						<strong>a different holiday</strong> - kept as its own proposal.
-					{% else %}
-						<strong>the same holiday</strong>.
-					{% endif %}
-					{% if conflict.reason %}<div class='inbox-conflict-reason'>{{ conflict.reason }}</div>{% endif %}
+					{{ view.verdict(conflict) }}
 				</div>
 			{% endfor %}
-			{% if tile.distinctFrom is not empty %}
-				<details class='inbox-distinct' {{ tile.distinctFrom|length <= 3 ? 'open' : '' }}>
-					<summary class='import-muted'>
-						{% set noun = tile.distinctFrom|length == 1 ? 'holiday' : 'holidays' %}
-						Not matched against {{ tile.distinctFrom|length }} stored {{ noun }} - declared a different holiday
-					</summary>
-					<ul class='import-muted mb-0'>
-						{% for holiday in tile.distinctFrom %}
-							<li>{{ view.stored(holiday, months) }}</li>
-						{% endfor %}
-					</ul>
-				</details>
+			{% if tile.elsewhere is not empty %}
+				<ul class='import-alternatives inbox-elsewhere'>
+					{% for holiday in tile.elsewhere %}
+						<li>
+							<div class='import-alternative-main'>
+								<div>{{ view.stored(holiday, months) }}</div>
+								{% for conflict in holiday.verdicts %}
+									{{ view.verdict(conflict) }}
+								{% endfor %}
+							</div>
+							<button type='button' class='btn btn-sm btn-outline-light' data-import-action='link'
+							        data-kind='{{ holiday.kind }}' data-metadata-id='{{ holiday.id }}'
+							        title='The same holiday after all - compare the tile with it'>
+								This is it
+							</button>
+						</li>
+					{% endfor %}
+				</ul>
 			{% endif %}
+		</section>
+	{% endif %}
+
+	{% if tile.distinctFrom is not empty %}
+		<section class='inbox-section'>
+			<h3 class='inbox-section-title'><i class='bi bi-signpost-split'></i>Declared different</h3>
+			<details class='inbox-distinct' {{ tile.distinctFrom|length <= 3 ? 'open' : '' }}>
+				<summary class='import-muted'>
+					{% set noun = tile.distinctFrom|length == 1 ? 'holiday' : 'holidays' %}
+					Not matched against {{ tile.distinctFrom|length }} stored {{ noun }} - declared a different holiday
+				</summary>
+				<ul class='import-muted mb-0'>
+					{% for holiday in tile.distinctFrom %}
+						<li>{{ view.stored(holiday, months) }}</li>
+					{% endfor %}
+				</ul>
+			</details>
 		</section>
 	{% endif %}
 
@@ -116,20 +150,6 @@
 							This is it
 						</button>
 					</li>
-				{% endfor %}
-			</ul>
-		</section>
-	{% endif %}
-
-	{% if tile.elsewhere is not empty %}
-		<section class='inbox-section'>
-			<h3 class='inbox-section-title'>
-				<i class='bi bi-globe2'></i>Same name in other countries
-				<span class='import-muted inbox-section-hint'>different holidays - this one is kept separate</span>
-			</h3>
-			<ul class='import-muted mb-0 inbox-elsewhere'>
-				{% for holiday in tile.elsewhere %}
-					<li>{{ view.stored(holiday, months) }}</li>
 				{% endfor %}
 			</ul>
 		</section>

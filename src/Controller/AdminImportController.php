@@ -382,6 +382,7 @@ class AdminImportController extends AbstractController
 					'by' => $by,
 					'resolution' => $submission->conflictResolution,
 					'reason' => $submission->conflictReason,
+					'key' => (string)$submission->conflictWith,
 					'with' => $keyNames[(string)$submission->conflictWith] ?? 'a holiday deleted since',
 					'withTile' => str_starts_with((string)$submission->conflictWith, 'tile:'),
 				];
@@ -390,15 +391,7 @@ class AdminImportController extends AbstractController
 		usort($countries, fn(array $left, array $right) => $right['count'] <=> $left['count']);
 		usort($tags, fn(array $left, array $right) => $right['count'] <=> $left['count']);
 
-		$distinctFrom = [];
-		foreach ($candidate->distinctFrom ?? [] as $key) {
-			if (isset($stored[$key])) {
-				$distinctFrom[] = self::storedView($stored[$key], $countryNames);
-			} else {
-				[$kind, $metadataId] = explode(':', $key, 2);
-				$distinctFrom[] = ['kind' => $kind, 'id' => (int)$metadataId, 'name' => 'a holiday deleted since', 'day' => null, 'month' => null, 'country' => null];
-			}
-		}
+		$sameName = self::sameNameElsewhere($tile, array_column($countries, 'code'), $conflicts, $stored, $countryNames);
 		$alternatives = array_map(fn(array $alternative) => self::storedView($alternative['candidate'], $countryNames) + [
 				'score' => $alternative['score'],
 				'sameDate' => $primary !== null && $alternative['candidate']->day === $primary['day'] && $alternative['candidate']->month === $primary['month'],
@@ -428,7 +421,7 @@ class AdminImportController extends AbstractController
 			'conflictingDates' => $tile->conflictingDates,
 			'match' => $tile->match === null ? null : self::storedView($tile->match, $countryNames),
 			'alternatives' => $alternatives,
-			'elsewhere' => array_map(fn(HolidayCandidate $holiday) => self::storedView($holiday, $countryNames), $tile->elsewhere),
+			'elsewhere' => $sameName['elsewhere'],
 			'verification' => $candidate->verification,
 			'verifiedAt' => $candidate->verifiedAt,
 			'contributors' => $contributors,
@@ -438,10 +431,71 @@ class AdminImportController extends AbstractController
 			'tags' => array_values($tags),
 			'notes' => $notes,
 			'conflicts' => $conflicts,
-			'distinctFrom' => $distinctFrom,
+			'otherConflicts' => $sameName['otherConflicts'],
+			'distinctFrom' => $sameName['distinctFrom'],
 			'description' => $tile->currentDescription(),
 			'descriptionVersions' => $versions,
 		];
+	}
+
+	/**
+	 * The stored holidays of the tile's name it is kept apart from, each listed once. Those of another
+	 * country - found by the evaluator or declared distinct by an agent - form one list, each carrying the
+	 * agents' answers about it; the rest of `distinct_from` (the admin's "Different holiday" on a date
+	 * conflict, holidays deleted since) is listed apart. Answers about no listed holiday (another
+	 * proposal, a holiday linked or deleted since) are returned on their own.
+	 *
+	 * @param list<string> $countries the countries the tile's submissions gave
+	 * @param list<array<string, mixed>> $conflicts
+	 * @param array<string, HolidayCandidate> $stored
+	 * @param array<string, string> $countryNames
+	 *
+	 * @return array{elsewhere: list<array<string, mixed>>, distinctFrom: list<array<string, mixed>>, otherConflicts: list<array<string, mixed>>}
+	 */
+	private static function sameNameElsewhere(ImportTile $tile, array $countries, array $conflicts, array $stored, array $countryNames): array
+	{
+		$answered = [];
+		foreach ($conflicts as $conflict) {
+			$answered[$conflict['key']] = true;
+		}
+		$elsewhere = [];
+		foreach ($tile->elsewhere as $holiday) {
+			$elsewhere[$holiday->key()] = $holiday;
+		}
+		$distinctFrom = [];
+		foreach ($tile->candidate->distinctFrom ?? [] as $key) {
+			$holiday = $stored[$key] ?? null;
+			if ($holiday !== null && (isset($answered[$key]) || self::isOfOtherCountry($holiday, $countries))) {
+				$elsewhere[$key] = $holiday;
+			} elseif ($holiday !== null) {
+				$distinctFrom[] = self::storedView($holiday, $countryNames);
+			} else {
+				[$kind, $metadataId] = explode(':', $key, 2);
+				$distinctFrom[] = ['kind' => $kind, 'id' => (int)$metadataId, 'name' => 'a holiday deleted since', 'day' => null, 'month' => null, 'country' => null];
+			}
+		}
+		usort($elsewhere, fn(HolidayCandidate $left, HolidayCandidate $right) => [$left->month, $left->day] <=> [$right->month, $right->day]);
+
+		$listed = [];
+		foreach ($elsewhere as $holiday) {
+			$listed[] = self::storedView($holiday, $countryNames) + [
+					'verdicts' => array_filter($conflicts, fn(array $conflict) => $conflict['key'] === $holiday->key()) |> array_values(...),
+				];
+		}
+		$listedKeys = array_map(fn(HolidayCandidate $holiday) => $holiday->key(), $elsewhere);
+		return [
+			'elsewhere' => $listed,
+			'distinctFrom' => $distinctFrom,
+			'otherConflicts' => array_filter($conflicts, fn(array $conflict) => !in_array($conflict['key'], $listedKeys, true)) |> array_values(...),
+		];
+	}
+
+	/**
+	 * @param list<string> $countries
+	 */
+	private static function isOfOtherCountry(HolidayCandidate $holiday, array $countries): bool
+	{
+		return $countries !== [] && $holiday->countryCode !== null && !in_array($holiday->countryCode, $countries, true);
 	}
 
 	/**

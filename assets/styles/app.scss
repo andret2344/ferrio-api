@@ -4016,9 +4016,21 @@ html.sidebar-collapsed .section-manage-main {
     background: #2a2a5a;
   }
 
-  .inbox-elsewhere {
-    padding-left: 18px;
-    font-size: 13px;
+  .inbox-elsewhere .import-alternative-main {
+    gap: 4px;
+  }
+
+  .inbox-verdict {
+    font-size: 12px;
+    color: #a0a0c8;
+
+    summary {
+      cursor: pointer;
+    }
+
+    .inbox-conflict-reason {
+      margin-top: 4px;
+    }
   }
 
   .inbox-chip-missing {

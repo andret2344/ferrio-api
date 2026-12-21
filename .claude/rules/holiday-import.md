@@ -87,7 +87,10 @@ vertical separator, the tags. Keys: J/K move, A adds as fixed, R rejects, C chec
   render, never stored**, by `TileEvaluator` (one per request, `HolidayImportService::evaluator()`). Names go through
   the matcher; the **country** decides which same-name holidays may be this one: a stored holiday of another country
   than any the tile's submissions gave is a different holiday - not a match, not a close match - and is listed in
-  "Same name in other countries" (`ImportTile::elsewhere`). A country missing on either side (a paste, an
+  "Same name in other countries" (`ImportTile::elsewhere`). That list also takes the `distinct_from` holidays
+  of another country, so each is shown once, with an agent's answer about it under it (reason collapsed)
+  and "This is it", which links the tile to it and drops it from `distinct_from` (a different date then
+  shows as a date conflict); the rest of `distinct_from` is "Declared different". A country missing on either side (a paste, an
   international holiday) rules nothing out; a link wins over the country. Computing it on read is what makes a
   tile vanish once its holiday exists, whichever page added it;
   "Add" (`[+ Fixed | + Floating]`) opens `admin_holiday_new?tile=ID`, which takes `HolidayImportService::prefill`:

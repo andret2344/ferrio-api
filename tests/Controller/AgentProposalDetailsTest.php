@@ -336,7 +336,12 @@ class AgentProposalDetailsTest extends WebTestCase
 		self::assertStringContainsString('Brakuje tagu', $kota->filter('.inbox-note')->text());
 		self::assertStringContainsString('Opis v1.', $kota->filter('.inbox-description')->first()->text());
 		$march = $crawler->filter('[data-import-tile]')->reduce(fn($node) => $node->attr('data-name') === self::STORED_GB);
-		self::assertStringContainsString('a different holiday', $march->filter('.inbox-conflict')->text());
+		$listed = $march->filter('.inbox-elsewhere li');
+		self::assertCount(1, $listed, 'The British holiday is listed once, with the answer about it');
+		self::assertStringContainsString('a different holiday', $listed->filter('.inbox-verdict')->text());
+		self::assertStringContainsString('innego kraju', $listed->filter('.inbox-verdict .inbox-conflict-reason')->text());
+		self::assertSame('fixed', $listed->filter('[data-import-action="link"]')->attr('data-kind'));
+		self::assertCount(0, $march->filter('.inbox-distinct'), 'Not repeated as a declared-different list');
 		self::assertStringContainsString('country_conflict', (string)$crawler->filter('[data-import-row]')->last()->attr('data-status'));
 
 		$form = $this->client->request('GET', $kota->filter('[data-import-add]')->attr('href'));
@@ -348,6 +353,22 @@ class AgentProposalDetailsTest extends WebTestCase
 		self::assertNotNull($form->filter('#source-ai-generated')->attr('checked'));
 		self::assertSame(self::SOURCE, $form->filter('#source-url')->attr('value'));
 		self::assertStringContainsString('dot', $form->filter('#source-url-unverified')->text());
+	}
+
+	public function testThisIsItOverrulesAnAgentsDistinctAnswer(): void
+	{
+		$this->submit(['day' => 2] + $this->firstOfMarch('PL', 'distinct'));
+		$tile = $this->tiles()[0];
+		$this->client->loginUser($this->entityManager->getRepository(AdminUser::class)->findOneBy([]));
+		$token = $this->client->request('GET', '/admin/import')->filter('[data-import-page]')->attr('data-csrf-token');
+
+		$this->client->request('POST', sprintf('/admin/api/import/%d/link', $tile->id), server: ['CONTENT_TYPE' => 'application/json'],
+			content: (string)json_encode(['kind' => 'fixed', 'metadata_id' => 1, '_token' => $token]));
+
+		self::assertResponseIsSuccessful();
+		$html = (string)json_decode((string)$this->client->getResponse()->getContent(), true)['html'];
+		self::assertStringContainsString('Date conflict', $html, 'The British holiday is on 1 March, the tile on 2 March');
+		self::assertNull($this->tiles()[0]->distinctFrom);
 	}
 
 	/**

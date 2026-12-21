@@ -177,6 +177,19 @@ class HolidayImportCandidate
 		$this->distinctFrom = $keys;
 	}
 
+	/**
+	 * Takes back a "different holiday" answer, as linking the tile to that holiday does.
+	 */
+	public function forgetDistinctFrom(string $holidayKey): void
+	{
+		$keys = array_filter($this->distinctFrom ?? [], fn(string $key) => $key !== $holidayKey) |> array_values(...);
+		if ($keys === []) {
+			$this->distinctFrom = null;
+		} else {
+			$this->distinctFrom = $keys;
+		}
+	}
+
 	public function isDistinctFrom(string $holidayKey): bool
 	{
 		return in_array($holidayKey, $this->distinctFrom ?? [], true);

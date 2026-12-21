@@ -652,7 +652,8 @@ class HolidayImportService
 	}
 
 	/**
-	 * Records "this pasted name is that stored holiday", for names the matcher only found close.
+	 * Records "this pasted name is that stored holiday": for names the matcher only found close, and for
+	 * a holiday of the same name in another country, which the panel otherwise keeps apart.
 	 */
 	public function link(HolidayImportCandidate $candidate, string $kind, int $metadataId): void
 	{
@@ -660,6 +661,8 @@ class HolidayImportService
 			throw new InvalidArgumentException('That holiday does not exist.');
 		}
 		$candidate->link($kind, $metadataId);
+		// "This is it" on a holiday the tile was declared different from overrules that answer.
+		$candidate->forgetDistinctFrom(TileEvaluator::key($kind, $metadataId));
 		$this->entityManager->flush();
 	}
 
