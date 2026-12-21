@@ -160,8 +160,8 @@ class GenerateDescriptionController extends AbstractController
 			[$text, $lines] = self::splitControlLines($text);
 			$sources = self::sources($searchResults, self::urlOrNull($lines['SOURCE'] ?? null));
 			$dateNote = self::dateNote($lines['DATE'] ?? null);
-			$text = PlainPunctuation::apply($text);
 		}
+		$text = PlainPunctuation::apply($text);
 		if ($text === '') {
 			return $this->json(['error' => 'The model returned no text.'], 502);
 		}

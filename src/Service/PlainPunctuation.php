@@ -3,11 +3,12 @@
 namespace App\Service;
 
 /**
- * Holiday descriptions use only the keyboard's punctuation: straight quotes and apostrophes, the
- * hyphen-minus for every dash, three dots for an ellipsis. Models (and pages they quote) reach for
- * typographic marks out of habit, and a prompt rule would only make them rarer, so every description
- * that comes from AI passes through here before the admin sees it. Guillemets are kept: in French and
- * other languages they are the correct marks, not a habit.
+ * Holiday names and descriptions use only the keyboard's punctuation: straight quotes and apostrophes,
+ * the hyphen-minus for every dash, three dots for an ellipsis. Models (and pages they quote) reach for
+ * typographic marks out of habit, and a prompt rule would only make them rarer, so every name and
+ * description that comes from AI passes through here before the admin sees it. What the admin types
+ * is left alone. Guillemets are kept: in French and other languages they are the correct marks, not
+ * a habit.
  */
 final class PlainPunctuation
 {

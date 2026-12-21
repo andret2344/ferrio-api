@@ -206,7 +206,7 @@ readonly class AgentProposal
 		return $text;
 	}
 
-	/** Also AgentCorrection's: one line, at least one letter. */
+	/** Also AgentCorrection's: one line, at least one letter, plain punctuation. */
 	public static function name(mixed $value, string $field = 'name'): string
 	{
 		if (!is_string($value)) {
@@ -217,7 +217,7 @@ readonly class AgentProposal
 		if (preg_match('/\p{C}/u', $value) !== 0) {
 			throw new InvalidArgumentException(sprintf('%s: must not contain control or invisible characters.', $field));
 		}
-		$name = trim((string)preg_replace('/\s+/u', ' ', $value));
+		$name = PlainPunctuation::apply(trim((string)preg_replace('/\s+/u', ' ', $value)));
 		if ($name === '' || preg_match('/\p{L}/u', $name) !== 1) {
 			throw new InvalidArgumentException(sprintf('%s: required, with at least one letter.', $field));
 		}

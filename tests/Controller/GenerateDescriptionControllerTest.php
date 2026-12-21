@@ -408,7 +408,7 @@ class GenerateDescriptionControllerTest extends WebTestCase
 		$this->assertSame('Święto "Dzień Kota" - to coś...', $data['result']);
 	}
 
-	public function testANameKeepsItsPunctuation(): void
+	public function testANameComesBackWithPlainPunctuation(): void
 	{
 		$client = $this->createAuthenticatedClient(new MockResponse(
 			self::answer('Saint Patrick’s Day'),
@@ -418,7 +418,7 @@ class GenerateDescriptionControllerTest extends WebTestCase
 		$this->generate($client, 'name');
 
 		$data = json_decode($client->getResponse()->getContent(), true);
-		$this->assertSame('Saint Patrick’s Day', $data['result']);
+		$this->assertSame('Saint Patrick\'s Day', $data['result']);
 	}
 
 	private function generate(KernelBrowser $client, string $type): void

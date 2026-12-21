@@ -82,7 +82,7 @@ Rules the code relies on:
   Optional: `country` and `tags` (must exist - `AgentVocabulary`, the same list the vocabulary
   endpoint serves, else 422), `note` (500, one line), and `description_pl` + `name_en` +
   `description_en` - all three or none, 4000 chars, line breaks the only control characters allowed;
-  both descriptions (not `name_en`) go through `PlainPunctuation`, as do descriptions in corrections.
+  every name (`AgentProposal::name`) and description goes through `PlainPunctuation`, in corrections too.
   Stored on the submission as given, no FK (a deleted tag or country never breaks the history).
 - **Country conflicts** (`HolidayNameMatcher` stays name-only; the country is weighed next to it): the
   stored holiday compared is the agent's country's one of that name when there is one. When the name

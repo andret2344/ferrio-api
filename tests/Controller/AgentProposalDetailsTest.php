@@ -140,7 +140,7 @@ class AgentProposalDetailsTest extends WebTestCase
 		self::assertResponseStatusCodeSame(422);
 	}
 
-	public function testDescriptionsGetPlainPunctuation(): void
+	public function testDescriptionsAndNamesGetPlainPunctuation(): void
 	{
 		$this->submit($this->kota([
 			'description_pl' => 'Dzień „kota” – i tak dalej…',
@@ -152,7 +152,7 @@ class AgentProposalDetailsTest extends WebTestCase
 		$submission = $this->entityManager->getRepository(HolidayImportSubmission::class)->findOneBy([]);
 		self::assertSame('Dzień "kota" - i tak dalej...', $submission->descriptionPl);
 		self::assertSame('The cat\'s "day" - and so on...', $submission->descriptionEn);
-		self::assertSame('Cat’s Day', $submission->nameEn, 'A name is not a description');
+		self::assertSame('Cat\'s Day', $submission->nameEn);
 	}
 
 	public function testConflictAnswerNeedsAReason(): void
