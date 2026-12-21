@@ -1,12 +1,12 @@
 ---
 paths:
   - "src/Service/HolidaySearch.php"
-  - "src/Controller/AdminSearchController.php"
+  - "src/Controller/Admin/AdminSearchController.php"
   - "src/DTO/HolidaySearchResult.php"
   - "templates/admin/search.html.twig"
   - "templates/components/topbar.html.twig"
   - "assets/search.ts"
-  - "tests/Controller/AdminSearchControllerTest.php"
+  - "tests/Controller/Admin/AdminSearchControllerTest.php"
   - "tests/Trait/MysqlCollationTrait.php"
 ---
 

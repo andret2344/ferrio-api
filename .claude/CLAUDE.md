@@ -105,6 +105,8 @@ Breaking one of these is a bug, whatever the tests say:
 - Prefer the PHP 8.5 pipe operator to nested calls (`array_filter(...) |> array_values(...)`), and keep a function's
   cognitive complexity at 15 or less (the IDE's Sonar check) - split it into named steps rather than suppress it.
 - Doctrine mapping uses PHP 8 attributes (not XML/YAML).
+- Controllers sit by who calls them, as the firewalls split them: `Controller/Admin/` (the panel, `/admin`), `Controller/Agent/`
+  (`/agent`, token), `Controller/v2|v3/` (public API); tests mirror it. Class names keep their `Admin`/`Agent` prefix.
 - Avoid ternary expressions (`?:`) in PHP — prefer `if`/`else` blocks for clarity. Simple one-liners (a single condition
   assigning or returning, fits cleanly on one line) are the allowed exception, as
   are Twig inline ternaries inside template attributes where `{% if %}` would be unwieldy. Avoid nested

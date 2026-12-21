@@ -1,6 +1,6 @@
 ---
 paths:
-  - "src/Controller/AdminUserController.php"
+  - "src/Controller/Admin/AdminUserController.php"
   - "src/Service/AdminUserService.php"
   - "src/Service/BanService.php"
   - "src/Service/FirebaseUserLookup.php"

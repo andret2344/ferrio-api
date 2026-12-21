@@ -1,7 +1,7 @@
 ---
 paths:
-  - "src/Controller/AgentCorrectionController.php"
-  - "src/Controller/AdminCorrectionController.php"
+  - "src/Controller/Agent/AgentCorrectionController.php"
+  - "src/Controller/Admin/AdminCorrectionController.php"
   - "src/DTO/AgentCorrection.php"
   - "src/DTO/ProposedChange.php"
   - "src/DTO/AgentLimits.php"
@@ -14,7 +14,8 @@ paths:
   - "templates/admin/corrections/**"
   - "assets/corrections.ts"
   - "assets/textDiff.ts"
-  - "tests/Controller/*CorrectionControllerTest.php"
+  - "tests/Controller/Admin/AdminCorrectionControllerTest.php"
+  - "tests/Controller/Agent/AgentCorrectionControllerTest.php"
 ---
 
 ## Agent corrections of stored holidays

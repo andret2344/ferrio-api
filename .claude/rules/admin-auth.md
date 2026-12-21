@@ -3,7 +3,7 @@ paths:
   - "config/packages/security.yaml"
   - "src/Entity/AdminUser.php"
   - "src/Repository/AdminUserRepository.php"
-  - "src/Controller/SecurityController.php"
+  - "src/Controller/Admin/SecurityController.php"
   - "src/Controller/WebController.php"
   - "src/Command/CreateAdminUserCommand.php"
   - "src/Command/ChangeAdminUserPasswordCommand.php"
@@ -11,7 +11,7 @@ paths:
   - "templates/index.html.twig"
   - "templates/components/topbar.html.twig"
   - "migrations/Version20260721120000.php"
-  - "tests/Controller/SecurityControllerTest.php"
+  - "tests/Controller/Admin/SecurityControllerTest.php"
   - "tests/Fixture/AdminUserFixture.php"
   - "tests/Command/ChangeAdminUserPasswordCommandTest.php"
 ---

@@ -1,10 +1,10 @@
 ---
 paths:
-  - "src/Controller/AdminController.php"
-  - "src/Controller/AdminReportController.php"
-  - "src/Controller/AdminApiController.php"
-  - "src/Controller/AdminTagController.php"
-  - "src/Controller/AdminLanguageController.php"
+  - "src/Controller/Admin/AdminController.php"
+  - "src/Controller/Admin/AdminReportController.php"
+  - "src/Controller/Admin/AdminApiController.php"
+  - "src/Controller/Admin/AdminTagController.php"
+  - "src/Controller/Admin/AdminLanguageController.php"
   - "src/Twig/**"
   - "templates/admin/**"
   - "templates/components/**"

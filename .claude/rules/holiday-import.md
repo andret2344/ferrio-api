@@ -1,7 +1,7 @@
 ---
 paths:
   - "src/Service/Import/**"
-  - "src/Controller/AdminImportController.php"
+  - "src/Controller/Admin/AdminImportController.php"
   - "src/DTO/HolidayCandidate.php"
   - "src/DTO/HolidayDiffRow.php"
   - "src/DTO/DatedName.php"
@@ -17,7 +17,7 @@ paths:
   - "assets/holidayImport.ts"
   - "tests/Service/Import/**"
   - "tests/Trait/ImportTileTrait.php"
-  - "tests/Controller/AdminImportControllerTest.php"
+  - "tests/Controller/Admin/AdminImportControllerTest.php"
 ---
 
 ## Matching a holiday name against the stored ones

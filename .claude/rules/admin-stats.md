@@ -5,14 +5,14 @@ paths:
   - "src/Service/ApiHitCounter.php"
   - "src/Service/ApiHitStats.php"
   - "src/Enum/ApiHitGrouping.php"
-  - "src/Controller/AdminStatsController.php"
+  - "src/Controller/Admin/AdminStatsController.php"
   - "src/Service/AdminMetricsService.php"
   - "templates/admin/stats/**"
   - "templates/admin/components/chart_card.html.twig"
   - "assets/charts.ts"
   - "tests/Service/ApiHit*.php"
   - "tests/Enum/ApiHitGroupingTest.php"
-  - "tests/Controller/AdminStatsControllerTest.php"
+  - "tests/Controller/Admin/AdminStatsControllerTest.php"
 ---
 
 ## API traffic metrics

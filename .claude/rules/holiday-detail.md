@@ -1,8 +1,8 @@
 ---
 paths:
-  - "src/Controller/AdminController.php"
-  - "src/Controller/AdminApiController.php"
-  - "src/Controller/GenerateDescriptionController.php"
+  - "src/Controller/Admin/AdminController.php"
+  - "src/Controller/Admin/AdminApiController.php"
+  - "src/Controller/Admin/GenerateDescriptionController.php"
   - "src/Service/WebSearchResults.php"
   - "src/Service/AdminMetricsService.php"
   - "config/prompts/**"
@@ -12,8 +12,8 @@ paths:
   - "assets/holidayDetail.ts"
   - "assets/aiGenerate.ts"
   - "assets/create.ts"
-  - "tests/Controller/GenerateDescriptionControllerTest.php"
-  - "tests/Controller/AdminApiControllerTest.php"
+  - "tests/Controller/Admin/GenerateDescriptionControllerTest.php"
+  - "tests/Controller/Admin/AdminApiControllerTest.php"
 ---
 
 ## Holiday list & detail pages (Admin UI)
