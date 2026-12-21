@@ -94,8 +94,8 @@ vertical separator, the tags. Keys: J/K move, A adds as fixed, R rejects, C chec
   international holiday) rules nothing out; a link wins over the country. Computing it on read is what makes a
   tile vanish once its holiday exists, whichever page added it;
   "Add" (`[+ Fixed | + Floating]`) opens `admin_holiday_new?tile=ID`, which takes `HolidayImportService::prefill`:
-  the name, the date (fixed only), the country agents gave most often, every tag, the merged description in
-  both languages marked AI-generated, and the URL the web check found - else an agent's URL, marked "not
+  the name, the date (fixed only), the country agents gave most often, every tag, the English name agents
+  gave most, and the URL the web check found - else an agent's URL, marked "not
   checked" in the form until the admin clicks Visit or edits it (`?name=&day=&month=&url=` still works by hand).
   It opens in a new tab; the page re-fetches
   that tile on return via `GET /admin/api/import/{id}`). A paste deletes resolved rows unless they hold a decision.

@@ -9,7 +9,6 @@ use App\Entity\Category;
 use App\Entity\Country;
 use App\Entity\HolidayBlacklistEntry;
 use App\Entity\HolidayImportCandidate;
-use App\Entity\HolidayImportDescription;
 use App\Entity\HolidayImportSubmission;
 use App\Entity\Language;
 use App\Enum\BlacklistReason;
@@ -397,13 +396,6 @@ class AdminImportController extends AbstractController
 				'sameDate' => $primary !== null && $alternative['candidate']->day === $primary['day'] && $alternative['candidate']->month === $primary['month'],
 			], $tile->alternatives);
 
-		$versions = array_map(fn(HolidayImportDescription $description) => [
-			'version' => $description->version,
-			'by' => $description->agent?->name,
-			'merge' => $description->isMerge(),
-			'at' => $description->createdAt,
-		], $tile->descriptions);
-
 		$contributors = self::contributors($tile);
 		$fromAgent = false;
 		foreach ($contributors as $contributor) {
@@ -433,8 +425,7 @@ class AdminImportController extends AbstractController
 			'conflicts' => $conflicts,
 			'otherConflicts' => $sameName['otherConflicts'],
 			'distinctFrom' => $sameName['distinctFrom'],
-			'description' => $tile->currentDescription(),
-			'descriptionVersions' => $versions,
+			'nameEn' => $tile->nameEn(),
 		];
 	}
 

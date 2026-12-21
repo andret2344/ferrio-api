@@ -4,7 +4,6 @@ namespace App\Service\Agent;
 
 use App\Entity\AgentAccount;
 use App\Entity\HolidayCorrection;
-use App\Entity\HolidayImportDescription;
 use App\Entity\HolidayImportSubmission;
 use App\Enum\CorrectionVerdict;
 use App\Enum\SubmissionVerdict;
@@ -21,8 +20,8 @@ use Doctrine\ORM\EntityManagerInterface;
  *   reach a tile) in any rolling WINDOW. Rolling, so a burst cannot straddle a reset. "exists" and
  *   "rejected" cost the admin nothing, so they do not use up the limit;
  * - at most RUNAWAY_FACTOR times that many submissions of any verdict in the same window: a backstop
- *   for an agent looping on duplicates, each of which is still a stored row. A "conflict" verdict and a
- *   description merge count here and nowhere else;
+ *   for an agent looping on duplicates, each of which is still a stored row. A "conflict" verdict counts
+ *   here and nowhere else;
  * - at most `pendingLimit` tiles of its own waiting for review. This one ties the agent's pace to the
  *   admin's: an unreviewed queue stops the agent instead of growing past what anyone will read.
  *
@@ -102,27 +101,7 @@ class AgentQuota
 	 */
 	public function runawayRetryAfter(AgentAccount $agent, DateTimeImmutable $now): ?int
 	{
-		$recent = [...$this->recent($agent, $now, null), ...$this->recentMerges($agent, $now)];
-		sort($recent);
-		return self::wait($recent, $this->runawayLimit($agent), $now);
-	}
-
-	/**
-	 * Description merges sent on their own: no submission row, but still requests an agent stuck in a
-	 * loop would repeat, so they count towards the backstop.
-	 *
-	 * @return list<DateTimeImmutable>
-	 */
-	private function recentMerges(AgentAccount $agent, DateTimeImmutable $now): array
-	{
-		$rows = $this->entityManager->createQuery(
-			'SELECT d.createdAt AS createdAt FROM ' . HolidayImportDescription::class . ' d
-			WHERE d.agent = :agent AND d.submissionId IS NULL AND d.createdAt > :since'
-		)
-			->setParameter('agent', $agent)
-			->setParameter('since', $now->sub(new DateInterval(self::WINDOW)), 'datetimetz_immutable')
-			->getArrayResult();
-		return array_map(fn(array $row) => $row['createdAt'], $rows);
+		return self::wait($this->recent($agent, $now, null), $this->runawayLimit($agent), $now);
 	}
 
 	/**

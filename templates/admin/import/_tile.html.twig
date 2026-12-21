@@ -40,6 +40,7 @@
 	</button>
 	<header class='inbox-detail-head'>
 		<h2 class='import-tile-name'>{{ tile.name }}</h2>
+		{% if tile.nameEn %}<span class='import-muted inbox-name-en' title='The English name agents gave'>en &middot; {{ tile.nameEn }}</span>{% endif %}
 		<span class='import-status import-status-{{ status }}'>{{ tile.status.label }}</span>
 		{% for contributor in tile.contributors %}
 			<span class='import-contributor import-contributor-{{ contributor.kind }}'
@@ -154,33 +155,6 @@
 			</ul>
 		</section>
 	{% endif %}
-
-	<section class='inbox-section'>
-		{% if tile.description %}
-			<h3 class='inbox-section-title'>
-				<i class='bi bi-card-text'></i>Description
-				<span class='import-muted inbox-section-hint'>one merged version, written by agents</span>
-			</h3>
-			<div class='inbox-description'><span class='inbox-description-lang'>pl</span>{{ tile.description.descriptionPl }}</div>
-			<div class='inbox-description'><span class='inbox-description-lang'>en · {{ tile.description.nameEn }}</span>{{ tile.description.descriptionEn }}</div>
-			{% if tile.descriptionVersions|length > 1 %}
-				<details class='inbox-versions'>
-					<summary class='import-muted'>Versions ({{ tile.descriptionVersions|length }})</summary>
-					<ul>
-						{% for version in tile.descriptionVersions %}
-							<li>
-								v{{ version.version }} · {{ version.by ?? 'unknown' }}{{ version.merge ? ' · merged' : '' }} ·
-								{{ local_time(version.at, 'date') }}
-							</li>
-						{% endfor %}
-					</ul>
-				</details>
-			{% endif %}
-		{% else %}
-			<h3 class='inbox-section-title'><i class='bi bi-card-text'></i>Description</h3>
-			<p class='import-muted mb-0'>None yet - the holiday page can generate one after adding.</p>
-		{% endif %}
-	</section>
 
 	{% if tile.notes is not empty %}
 		<section class='inbox-section'>

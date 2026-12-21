@@ -26,7 +26,7 @@ use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
 /**
- * What an agent may add to a proposal - country, tags, note, descriptions - and the country conflicts.
+ * What an agent may add to a proposal - country, tags, note, English name - and the country conflicts.
  *
  * Stored: fixed 01.03 "Dzień Pierwszy Marca" with country GB, fixed 14.03 "Dzień Liczby Pi" without one.
  * Countries known: GB, PL. Tag known: "animals".
@@ -100,16 +100,16 @@ class AgentProposalDetailsTest extends WebTestCase
 			'country' => 'pl',
 			'tags' => ['animals'],
 			'note' => 'Brakuje tagu "koty".',
-		] + $this->description('v1')));
+			'name_en' => 'Cat Day',
+		]));
 
 		self::assertResponseStatusCodeSame(201);
 		self::assertIsInt($body['id']);
-		self::assertArrayNotHasKey('description', $body, 'Its own description needs no merging');
 		$proposal = $this->list()['proposals'][0];
 		self::assertSame('PL', $proposal['country']);
 		self::assertSame(['animals'], $proposal['tags']);
 		self::assertSame('Brakuje tagu "koty".', $proposal['note']);
-		self::assertTrue($proposal['has_description']);
+		self::assertSame('Cat Day', $proposal['name_en']);
 	}
 
 	public function testUnknownCountryOrTagIsRefused(): void
@@ -122,37 +122,27 @@ class AgentProposalDetailsTest extends WebTestCase
 		self::assertSame([], $this->tiles());
 	}
 
-	public function testDescriptionComesAsThreeFieldsOrNone(): void
+	public function testDescriptionsAreRefused(): void
 	{
-		$this->submit($this->kota(['description_pl' => 'Tylko po polsku.']));
-
+		$body = $this->submit($this->kota(['description_pl' => 'Opis.']));
 		self::assertResponseStatusCodeSame(422);
+		self::assertStringContainsString('no longer accepted', $body['error']);
+
+		$this->submit($this->kota(['name_en' => 'Cat Day', 'description_en' => 'Text.']));
+		self::assertResponseStatusCodeSame(422);
+		self::assertSame([], $this->tiles());
 	}
 
-	public function testDescriptionKeepsParagraphsButNotOtherControlCharacters(): void
+	public function testEnglishNameComesOnItsOwnWithPlainPunctuation(): void
 	{
-		$this->submit($this->kota(['description_pl' => "Akapit pierwszy.\r\n\r\nAkapit drugi."] + $this->description('en')));
-		self::assertResponseStatusCodeSame(201);
-		$submission = $this->entityManager->getRepository(HolidayImportSubmission::class)->findOneBy([]);
-		self::assertSame("Akapit pierwszy.\n\nAkapit drugi.", $submission->descriptionPl);
-
-		$this->submit($this->kota(['description_pl' => "Ukryty\u{200B}znak"] + $this->description('en')));
-		self::assertResponseStatusCodeSame(422);
-	}
-
-	public function testDescriptionsAndNamesGetPlainPunctuation(): void
-	{
-		$this->submit($this->kota([
-			'description_pl' => 'Dzień „kota” – i tak dalej…',
-			'name_en' => 'Cat’s Day',
-			'description_en' => 'The cat’s “day” — and so on…',
-		]));
+		$this->submit($this->kota(['name_en' => 'Cat’s Day']));
 
 		self::assertResponseStatusCodeSame(201);
 		$submission = $this->entityManager->getRepository(HolidayImportSubmission::class)->findOneBy([]);
-		self::assertSame('Dzień "kota" - i tak dalej...', $submission->descriptionPl);
-		self::assertSame('The cat\'s "day" - and so on...', $submission->descriptionEn);
 		self::assertSame('Cat\'s Day', $submission->nameEn);
+
+		$this->submit($this->kota(['name_en' => "Cat\nDay"]), $this->otherToken);
+		self::assertResponseStatusCodeSame(422);
 	}
 
 	public function testConflictAnswerNeedsAReason(): void
@@ -289,41 +279,14 @@ class AgentProposalDetailsTest extends WebTestCase
 		self::assertSame($this->tiles()[0]->id, $this->entityManager->getRepository(HolidayImportSubmission::class)->find($none['id'])->candidateId);
 	}
 
-	public function testJoinedShowsTheOtherDescriptionAndAMergeBuildsOnIt(): void
-	{
-		$this->submit($this->kota($this->description('v1')));
-		$joined = $this->submit($this->kota($this->description('mine')), $this->otherToken);
-
-		self::assertSame('joined', $joined['verdict']);
-		self::assertSame(1, $joined['description']['version']);
-		self::assertSame('Opis v1.', $joined['description']['description_pl']);
-		self::assertArrayNotHasKey('agent', $joined['description']);
-
-		$merged = $this->merge($joined['id'], 1, 'merged', $this->otherToken);
-		self::assertResponseStatusCodeSame(201);
-		self::assertSame(['version' => 2], $merged);
-
-		$stale = $this->merge($joined['id'], 1, 'late', $this->otherToken);
-		self::assertResponseStatusCodeSame(409);
-		self::assertSame(2, $stale['description']['version']);
-	}
-
-	public function testMergeOnlyOnOwnProposal(): void
-	{
-		$created = $this->submit($this->kota($this->description('v1')));
-
-		$this->merge($created['id'], 1, 'theirs', $this->otherToken);
-
-		self::assertResponseStatusCodeSame(404);
-	}
-
 	public function testInboxShowsWhatAgentsSaidAndAddPrefillsIt(): void
 	{
 		$this->submit($this->kota([
 			'country' => 'PL',
 			'tags' => ['animals'],
 			'note' => 'Brakuje tagu "koty".',
-		] + $this->description('v1')));
+			'name_en' => 'Cat Day',
+		]));
 		$this->submit($this->firstOfMarch('PL', 'distinct'));
 		$this->client->loginUser($this->entityManager->getRepository(AdminUser::class)->findOneBy([]));
 
@@ -334,7 +297,7 @@ class AgentProposalDetailsTest extends WebTestCase
 		self::assertSame('PL · Poland', $kota->filter('.inbox-chip-country')->text());
 		self::assertStringContainsString('Zwierzęta', $kota->filter('.inbox-chip-tag')->text());
 		self::assertStringContainsString('Brakuje tagu', $kota->filter('.inbox-note')->text());
-		self::assertStringContainsString('Opis v1.', $kota->filter('.inbox-description')->first()->text());
+		self::assertSame('en · Cat Day', $kota->filter('.inbox-name-en')->text());
 		$march = $crawler->filter('[data-import-tile]')->reduce(fn($node) => $node->attr('data-name') === self::STORED_GB);
 		$listed = $march->filter('.inbox-elsewhere li');
 		self::assertCount(1, $listed, 'The British holiday is listed once, with the answer about it');
@@ -349,8 +312,10 @@ class AgentProposalDetailsTest extends WebTestCase
 		self::assertSame('PL', $form->filter('#meta-country option[selected]')->attr('value'));
 		$tagId = $this->entityManager->getRepository(Category::class)->findOneBy(['slug' => 'animals'])->id;
 		self::assertSame([$tagId], json_decode((string)$form->filter('[data-selected]')->attr('data-selected'), true));
-		self::assertSame('Opis v1.', $form->filter('#source-description')->text());
-		self::assertNotNull($form->filter('#source-ai-generated')->attr('checked'));
+		self::assertSame('', $form->filter('#source-description')->text());
+		$translations = json_decode($form->filter('#translations-data')->text(), true);
+		self::assertSame('Cat Day', $translations['en']['name'] ?? null);
+		self::assertFalse($translations['en']['ai_generated'] ?? null);
 		self::assertSame(self::SOURCE, $form->filter('#source-url')->attr('value'));
 		self::assertStringContainsString('dot', $form->filter('#source-url-unverified')->text());
 	}
@@ -391,28 +356,6 @@ class AgentProposalDetailsTest extends WebTestCase
 			$payload['conflict_reason'] = 'Źródło opisuje święto innego kraju.';
 		}
 		return $payload;
-	}
-
-	/**
-	 * @return array<string, string>
-	 */
-	private function description(string $tag): array
-	{
-		return ['description_pl' => 'Opis ' . $tag . '.', 'name_en' => 'Cat Day', 'description_en' => 'Description ' . $tag . '.'];
-	}
-
-	/**
-	 * @return array<string, mixed>
-	 */
-	private function merge(int $id, int $baseVersion, string $tag, string $token): array
-	{
-		$this->client->request(
-			'POST',
-			'/agent/proposals/' . $id . '/description',
-			server: ['HTTP_AUTHORIZATION' => 'Bearer ' . $token, 'CONTENT_TYPE' => 'application/json'],
-			content: (string)json_encode(['base_version' => $baseVersion] + $this->description($tag))
-		);
-		return (array)json_decode((string)$this->client->getResponse()->getContent(), true);
 	}
 
 	private function createAgent(string $name): string

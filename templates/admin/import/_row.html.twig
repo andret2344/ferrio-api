@@ -13,7 +13,6 @@
         data-month='{{ tile.month ?? '' }}'>
 	<span class='inbox-row-name'>{{ tile.name }}</span>
 	<span class='inbox-row-icons'>
-		{% if tile.description %}<i class='bi bi-card-text inbox-icon-description' title='Has a description'></i>{% endif %}
 		{% if tile.conflicts is not empty %}<i class='bi bi-signpost-split inbox-icon-conflict' title='Country conflict - an agent decided'></i>{% endif %}
 		{% if tile.notes is not empty %}<i class='bi bi-sticky inbox-icon-note' title='Notes from agents'></i>{% endif %}
 		{% if tile.verification %}<i class='bi bi-patch-check inbox-icon-checked' title='Checked on the web'></i>{% endif %}

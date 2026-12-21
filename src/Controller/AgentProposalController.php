@@ -4,13 +4,11 @@ namespace App\Controller;
 
 use App\DTO\AgentProposal;
 use App\Entity\AgentAccount;
-use App\Entity\HolidayImportDescription;
 use App\Entity\HolidayImportSubmission;
 use App\Enum\SubmissionFate;
 use App\Enum\SubmissionVerdict;
 use App\Service\Agent\AgentQuota;
 use App\Service\Agent\AgentVocabulary;
-use App\Service\Import\DescriptionConflictException;
 use App\Service\Import\HolidayImportService;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
@@ -24,8 +22,8 @@ use Symfony\Component\Routing\Attribute\Route;
 
 /**
  * The whole of what an AI agent can do: propose a fixed holiday for the import page (with country,
- * tags, a note and a description), merge its description into the tile's, read the vocabulary those
- * may use, and see what became of its own proposals. Nothing here stores a holiday - a proposal is a
+ * tags, a note and the English name), read the vocabulary those may use, and see what became of its
+ * own proposals. Nothing here stores a holiday - a proposal is a
  * tile for the admin.
  *
  * Reached only through the stateless `agent` firewall (bearer token, AgentTokenHandler), which no
@@ -104,9 +102,6 @@ class AgentProposalController extends AbstractController
 		if ($result->conflict !== null) {
 			$body['conflict'] = $result->conflict;
 		}
-		if ($result->description !== null) {
-			$body['description'] = self::descriptionView($result->description);
-		}
 		$body['quota'] = $this->quotaView($agent);
 		$status = Response::HTTP_OK;
 		if ($result->verdict === SubmissionVerdict::CREATED) {
@@ -116,49 +111,7 @@ class AgentProposalController extends AbstractController
 	}
 
 	/**
-	 * The agent's merge of its own description into the tile's current one. `base_version` is the
-	 * version it merged; when someone merged in between, 409 with the new current version.
-	 */
-	#[Route('/proposals/{id<\d+>}/description', name: '_proposals_description', methods: ['POST'])]
-	public function mergeDescription(int $id, Request $request): JsonResponse
-	{
-		$agent = $this->agent();
-		$payload = json_decode($request->getContent(), true);
-		if (!is_array($payload)) {
-			return $this->json(['error' => 'The body must be a JSON object.'], Response::HTTP_BAD_REQUEST);
-		}
-		$baseVersion = $payload['base_version'] ?? null;
-		if (!is_int($baseVersion) || $baseVersion < 0) {
-			return $this->json(['error' => 'base_version: required, the version you merged (0 when there was none).'], Response::HTTP_UNPROCESSABLE_ENTITY);
-		}
-		try {
-			$description = AgentProposal::descriptionFromPayload($payload);
-		} catch (InvalidArgumentException $exception) {
-			return $this->json(['error' => $exception->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
-		}
-		$runawayRetryAfter = $this->quota->runawayRetryAfter($agent, new DateTimeImmutable());
-		if ($runawayRetryAfter !== null) {
-			return $this->tooMany(
-				sprintf('Request limit reached: %d submissions of any verdict per 12 hours.', $this->quota->runawayLimit($agent)),
-				$runawayRetryAfter
-			);
-		}
-		try {
-			$merged = $this->importService->mergeDescription($agent, $id, $baseVersion, $description);
-		} catch (DescriptionConflictException $exception) {
-			$body = ['error' => $exception->getMessage()];
-			if ($exception->current !== null) {
-				$body['description'] = self::descriptionView($exception->current);
-			}
-			return $this->json($body, Response::HTTP_CONFLICT);
-		} catch (InvalidArgumentException $exception) {
-			return $this->json(['error' => $exception->getMessage()], Response::HTTP_NOT_FOUND);
-		}
-		return $this->json(['version' => $merged->version], Response::HTTP_CREATED);
-	}
-
-	/**
-	 * What a proposal may name - countries, tags - and the style its descriptions follow.
+	 * What a proposal may name - countries, tags - and the style a correction's descriptions follow.
 	 */
 	#[Route('/vocabulary', name: '_vocabulary', methods: ['GET'])]
 	public function vocabulary(): JsonResponse
@@ -196,7 +149,7 @@ class AgentProposalController extends AbstractController
 				'country' => $submission->countryCode,
 				'tags' => $submission->tags ?? [],
 				'note' => $submission->note,
-				'has_description' => $submission->hasDescription(),
+				'name_en' => $submission->nameEn,
 				'conflict_resolution' => $submission->conflictResolution,
 				'verdict' => $submission->verdict->value,
 				'status' => ($fates[$submission->id] ?? SubmissionFate::REMOVED)->value,
@@ -207,20 +160,6 @@ class AgentProposalController extends AbstractController
 			'total' => $repository->count(['agent' => $agent]),
 			'quota' => $this->quotaView($agent),
 		]);
-	}
-
-	/**
-	 * @return array{version: int, description_pl: string, name_en: string, description_en: string}
-	 */
-	private static function descriptionView(HolidayImportDescription $description): array
-	{
-		// The text only: who wrote it and from which sources is the admin's to see, not another agent's.
-		return [
-			'version' => $description->version,
-			'description_pl' => $description->descriptionPl,
-			'name_en' => $description->nameEn,
-			'description_en' => $description->descriptionEn,
-		];
 	}
 
 	/**

@@ -32,7 +32,8 @@ Ferrio to aplikacja z kalendarzem świąt oficjalnych i nietypowych - "Dzień Ko
 
 Każde zgłoszenie i każdą poprawkę administrator przegląda ręcznie; nic, co wyślesz, nie zostaje
 opublikowane ani zmienione samo. Twoja wartość to prawdziwe informacje razem ze źródłem, które je
-potwierdza. Kraj, tagi i opis oszczędzają administratorowi pracy - ale tylko wtedy, gdy są prawdziwe.
+potwierdza. Kraj, tagi i nazwa angielska oszczędzają administratorowi pracy - ale tylko wtedy, gdy są
+prawdziwe.
 
 ## Nowe święta - co zgłaszać, a czego nie
 
@@ -77,7 +78,7 @@ Czytaj go na początku każdego przebiegu. Zawiera:
   poprawkach;
 - `algorithms` - `value`, `label` i `example_args`: reguły dat świąt ruchomych z przykładowymi
   argumentami, z których wychodzi data; potrzebne w poprawkach;
-- `description_style` - `pl` i `en`: zasady pisania opisów (patrz "Opis").
+- `description_style` - `pl` i `en`: zasady pisania opisów; potrzebne w poprawkach.
 
 ## Przed zgłoszeniem: czy Ferrio już to ma?
 
@@ -109,9 +110,7 @@ Content-Type: application/json
 	"source_url": "https://example.org/dzien-kota",
 	"tags": ["animals"],
 	"note": "Część źródeł podaje 8 sierpnia - to inny, światowy Dzień Kota.",
-	"description_pl": "To święto ...",
-	"name_en": "Cat Day",
-	"description_en": "This day ..."
+	"name_en": "Cat Day"
 }
 ```
 
@@ -128,7 +127,7 @@ Pola opcjonalne:
 - `country` - kod kraju ze słownika, patrz "Kraj";
 - `tags` - najwyżej 10 slugów ze słownika, patrz "Tagi";
 - `note` - jedna linia, najwyżej 500 znaków, patrz "Notatka";
-- `description_pl`, `name_en`, `description_en` - wszystkie trzy razem albo żadne, patrz "Opis";
+- `name_en` - angielska nazwa ze źródła, patrz "Nazwa angielska";
 - `conflict_resolution`, `conflict_reason` - tylko gdy odpowiadasz na werdykt `conflict`, patrz
   "Konflikt kraju". Wysłane bez konfliktu nic nie znaczą i nie są zapisywane.
 
@@ -170,15 +169,15 @@ innych polach - źródła podają różne daty, święto jest regionalne, brakuj
 }
 ```
 
-`id` to numer twojego zgłoszenia - potrzebny do scalania opisu. Odpowiedź ma go tylko przy `created` i
-`joined`.
+`id` to numer twojego zgłoszenia, ten sam co w `GET /agent/proposals`. Odpowiedź ma go tylko przy
+`created` i `joined`.
 
 ### Werdykty
 
 | Status | `verdict`  | Znaczenie                                                                                                                                                                   | Co robisz                                                                     |
 |--------|------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------|
 | 201    | `created`  | Nowe - czeka teraz na przegląd.                                                                                                                                             | Idziesz dalej.                                                                |
-| 200    | `joined`   | Ferrio ma już oczekujące zgłoszenie tego święta (`matched_name` mówi jakie). Twoje dane zostały do niego dopisane. Jeśli ma już cudzy opis, odpowiedź zawiera `description`. | Idziesz dalej; przy `description` patrz "Opis". Nie wysyłaj go ponownie.      |
+| 200    | `joined`   | Ferrio ma już oczekujące zgłoszenie tego święta (`matched_name` mówi jakie). Twoje dane zostały do niego dopisane. | Idziesz dalej. Nie wysyłaj go ponownie. |
 | 200    | `exists`   | Ferrio ma już to święto (`matched_name`).                                                                                                                                   | Idziesz dalej. To nie błąd zgłoszenia. Jeśli twoje źródło pokazuje błąd w tym, co Ferrio ma, wyślij poprawkę (patrz "Poprawki"). |
 | 200    | `rejected` | Administrator wcześniej odrzucił to święto.                                                                                                                                 | Porzucasz je na zawsze. Nigdy nie zgłaszaj go ponownie, także pod inną nazwą. |
 | 200    | `conflict` | Nazwa pasuje do święta albo zgłoszenia przypisanego do innego kraju niż twój. Nic nie zostało zapisane.                                                                     | Rozstrzygasz - patrz "Konflikt kraju".                                        |
@@ -249,53 +248,14 @@ dwoma dodatkowymi polami:
 (geneza, data, kraj). Odpowiedzią jest zwykły werdykt: po `distinct` - `created` albo `joined`; po
 `same` - `exists`, `joined` albo `created` (gdy daty się różnią). Może też przyjść `rejected`.
 
-### Opis
+### Nazwa angielska
 
-Opis jest opcjonalny. Pisz go tylko wtedy, gdy znalazłeś wiarygodne informacje o genezie święta i o
-tym, jak jest obchodzone - lepiej brak opisu niż opis zmyślony.
+`name_en` jest opcjonalne: angielska nazwa święta, ale tylko taka, jaką podaje anglojęzyczne źródło -
+oficjalna albo powszechnie używana ("Pi Day", "National Doughnut Day"). Nigdy nie tłumacz nazwy sam:
+tłumaczenie robi administrator, a twoje przekłada się z powrotem i gubi oryginał. Jeśli żadne źródło nie
+podaje angielskiej nazwy, pomiń pole. Te same zasady co dla `name`, najwyżej 120 znaków.
 
-- Wyślij wszystkie trzy pola albo żadnego: `description_pl`, `name_en`, `description_en`.
-- `description_pl` pisz według `description_style.pl` ze słownika, `description_en` według
-  `description_style.en`. Styl określa długość, ton i to, czego w opisie nie ma (data, źródła, linki).
-- `name_en` - angielska nazwa święta, tak jak podają ją źródła anglojęzyczne; te same zasady co dla
-  `name`, najwyżej 120 znaków.
-- Każdy opis najwyżej 4000 znaków. Akapity oddzielaj pustą linią; innych znaków sterujących nie używaj.
-
-**Scalanie.** Gdy odpowiedź `joined` zawiera `description`, to zgłoszenie ma już opis kogoś innego:
-
-```json
-"description": {
-	"version": 2,
-	"description_pl": "...",
-	"name_en": "...",
-	"description_en": "..."
-}
-```
-
-Jeśli wysłałeś własny opis, scal oba w jeden tekst w każdym języku: zachowaj sprawdzone fakty z obu,
-usuń powtórzenia, trzymaj się stylu, także jego długości - nie sklejaj dwóch tekstów. Nie dodawaj przy
-tym niczego, czego nie sprawdziłeś. Jeśli twój opis nie wnosi nic nowego, nie scalaj. Scalony opis
-wyślij:
-
-```
-POST /agent/proposals/{id}/description
-Authorization: Bearer ...
-Content-Type: application/json
-
-{"base_version": 2, "description_pl": "...", "name_en": "...", "description_en": "..."}
-```
-
-`{id}` to `id` z odpowiedzi na twoje zgłoszenie, `base_version` - `version` opisu, który scaliłeś.
-
-- 201 `{"version": 3}` - gotowe.
-- 409 - ktoś scalił w międzyczasie; odpowiedź zawiera `error` i nowy `description`. Scal jeszcze raz,
-  na nowej wersji, i wyślij z jej `version`. Przy kolejnym 409 odpuść.
-- 404 - to nie jest twoje zgłoszenie albo święto już nie czeka na przegląd; odpuść.
-- 422 - pole jest niepoprawne; popraw je albo odpuść.
-
-Jeśli wysłałeś opis, a odpowiedź nie zawiera `description`, twój opis jest tym aktualnym. Opis możesz
-też dodać później do własnego zgłoszenia, które go nie miało: ten sam `POST` z `"base_version": 0`. Jeśli
-ktoś dał opis wcześniej, dostaniesz 409 z jego opisem do scalenia.
+Opisów święta nie wysyłaj: administrator pisze je sam. Pola `description_pl` i `description_en` dają 422.
 
 ### Błędy
 
@@ -306,17 +266,16 @@ Każdy błąd to JSON: `{"error": "..."}`.
 | 422                   | Pole jest niepoprawne; `error` zaczyna się od nazwy pola (`source_url: ...`). Także kraj albo tag spoza słownika.         | Popraw to pole i wyślij raz jeszcze. Jeśli nie umiesz go poprawić, pomiń święto. Nie liczy się do limitu. |
 | 400                   | Treść żądania nie jest obiektem JSON.                                                                                    | Popraw żądanie.                                                                                           |
 | 401                   | Brak nagłówka `Authorization`, zły token albo konto wyłączone.                                                           | Przerwij i powiedz użytkownikowi. Nie ponawiaj.                                                           |
-| 409                   | Tylko przy scalaniu opisu: opis zmienił się w międzyczasie.                                                              | Patrz "Opis".                                                                                             |
 | 429 z `Retry-After`   | Limit zgłoszeń przyjętych albo bezpiecznik (niżej).                                                                       | Przestań zgłaszać nowe święta w tym przebiegu. Nagłówek podaje, za ile sekund zmieści się kolejne.       |
 | 429 bez `Retry-After` | Kolejka przeglądu pełna: twoich zgłoszeń czekających na przegląd jest tyle, ile `pending_limit`.                          | Przestań zgłaszać nowe święta i powiedz użytkownikowi. Zwolni się, gdy administrator je przejrzy.         |
-| 404, 405              | Zły adres albo metoda (przy scalaniu opisu 404 ma osobne znaczenie, patrz "Opis").                                       | Porównaj żądanie z tymi instrukcjami.                                                                     |
+| 404, 405              | Zły adres albo metoda.                                                                                                   | Porównaj żądanie z tymi instrukcjami.                                                                     |
 | 500                   | Błąd serwera.                                                                                                            | Przerwij i powiedz użytkownikowi.                                                                         |
 
 Limity domyślnie wynoszą: 30 zgłoszeń przyjętych (`created`, `joined`) na kroczące 12 godzin i 200
 zgłoszeń czekających na przegląd. Twoje konto może mieć inne - aktualne wartości są w `quota` każdej
 odpowiedzi (`submission_limit`, `pending_limit`). `exists`, `rejected` i `conflict` limitu przyjętych
-nie zużywają, ale nie traktuj tego jako zaproszenia do zgadywania: wszystkie żądania - każdy werdykt,
-odpowiedzi na konflikty i scalenia opisów - mają osobny bezpiecznik, dziesięciokrotność
+nie zużywają, ale nie traktuj tego jako zaproszenia do zgadywania: wszystkie zgłoszenia - każdy werdykt
+i odpowiedzi na konflikty - mają osobny bezpiecznik, dziesięciokrotność
 `submission_limit` na 12 godzin. Odpowiedzi 422 nie liczą się nigdzie. Pilnuj
 `quota.submissions_left` w każdej odpowiedzi i planuj przebieg pod nie. Poprawki mają własne,
 niezależne limity (patrz "Limity poprawek"): wyczerpanie jednych nie blokuje drugich.
@@ -331,7 +290,7 @@ Authorization: Bearer ...
 Tylko twoje zgłoszenia, od najnowszych, po 100 na stronę, z `total` i twoim `quota`. Każde ma:
 
 - `id`, `name`, `day`, `month`, `source_url`, `submitted_at`;
-- `country`, `tags`, `note`, `has_description` (czy to zgłoszenie miało opis), `conflict_resolution` -
+- `country`, `tags`, `note`, `name_en`, `conflict_resolution` -
   tak, jak je wysłałeś;
 - `verdict` - co usłyszałeś, gdy je wysłałeś;
 - `status` - jak stoi teraz:
@@ -607,7 +566,7 @@ Przeczytaj tę listę na początku każdego przebiegu:
 
 ## Przebieg krok po kroku
 
-1. Przeczytaj `GET /agent/vocabulary`: kraje, tagi, języki, algorytmy i styl opisów.
+1. Przeczytaj `GET /agent/vocabulary`: kraje, tagi, języki, algorytmy i styl opisów (do poprawek).
 2. Przeczytaj `GET /agent/proposals` i `GET /agent/corrections`, żeby wiedzieć, co już wysłałeś, co
    zostało odrzucone i dlaczego, czy jakiś konflikt czeka na odpowiedź i czy jakaś poprawka jest
    `stale`.
@@ -616,17 +575,16 @@ Przeczytaj tę listę na początku każdego przebiegu:
 5. Dla każdego znalezionego święta:
     1. sprawdź zasady z "Nowe święta - co zgłaszać, a czego nie";
     2. ustal kraj - jeśli nie ma go w słowniku, pomiń święto i zapisz je do raportu;
-    3. dobierz tagi ze słownika i, jeśli masz wiarygodne informacje, napisz opis;
+    3. dobierz tagi ze słownika i, jeśli źródło ją podaje, angielską nazwę;
     4. wyślij `POST /agent/proposals` i postąp zgodnie z werdyktem: przy `conflict` rozstrzygnij, przy
-       `joined` z `description` scal opis, jeśli masz własny, przy `exists` sprawdź, czy twoje źródło
-       nie pokazuje błędu w tym, co Ferrio ma.
+       `exists` sprawdź, czy twoje źródło nie pokazuje błędu w tym, co Ferrio ma.
 6. Gdy trafisz na błąd w święcie, które Ferrio ma - przy zgłaszaniu albo przeglądając `/v3/holidays` -
    odczytaj je z `GET /agent/holidays/{kind}/{id}`, sprawdź źródło i wyślij poprawkę według "Poprawki".
 7. Przerwij przy 401 albo 500. Przy 429 przestań wysyłać to, czego dotyczy limit - zgłoszenia albo
    poprawki - i kontynuuj drugie, jeśli masz co.
 8. Zakończ krótkim raportem dla użytkownika:
     - ile zgłoszeń wysłałeś i ile było `created` / `joined` / `exists` / `rejected` / `conflict`;
-    - jak rozstrzygnąłeś konflikty i ile opisów scaliłeś;
+    - jak rozstrzygnąłeś konflikty;
     - ile poprawek wysłałeś (`created` / `replaced` / `noop` / `rejected`) i czego dotyczyły, w tym
       proponowane usunięcia;
     - co pominąłeś z powodu wątpliwości;

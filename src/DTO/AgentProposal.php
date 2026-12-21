@@ -23,6 +23,7 @@ readonly class AgentProposal
 
 	public const int MAX_NOTE_LENGTH = 500;
 
+	/** The cap of AgentCorrection's multi-line texts (descriptions, reason). */
 	public const int MAX_DESCRIPTION_LENGTH = 4000;
 
 	public const int MAX_REASON_LENGTH = 1000;
@@ -57,24 +58,9 @@ readonly class AgentProposal
 			self::country($payload['country'] ?? null),
 			self::tags($payload['tags'] ?? null),
 			self::optionalLine($payload['note'] ?? null, 'note', self::MAX_NOTE_LENGTH),
-			self::description($payload)
+			self::nameEn($payload)
 		);
 		return new self($name, $day, $month, self::url($payload['source_url'] ?? null), $details, self::conflictAnswer($payload));
-	}
-
-	/**
-	 * Parses only the description fields - the same rules as in a proposal - for a merge sent on its own.
-	 *
-	 * @param array<mixed> $payload
-	 * @throws InvalidArgumentException
-	 */
-	public static function descriptionFromPayload(array $payload): ProposalDescription
-	{
-		$description = self::description($payload);
-		if ($description === null) {
-			throw new InvalidArgumentException('description_pl: required, with name_en and description_en.');
-		}
-		return $description;
 	}
 
 	/** Also AgentCorrection's. */
@@ -114,24 +100,22 @@ readonly class AgentProposal
 	}
 
 	/**
+	 * The English name, when the agent's source gives one. Descriptions are refused outright: the admin
+	 * generates them on the holiday page, so an agent writing one would spend its tokens for nothing.
+	 *
 	 * @param array<mixed> $payload
 	 */
-	private static function description(array $payload): ?ProposalDescription
+	private static function nameEn(array $payload): ?string
 	{
-		$fields = ['description_pl', 'name_en', 'description_en'];
-		$given = array_filter($fields, fn(string $field) => ($payload[$field] ?? null) !== null);
-		if ($given === []) {
+		foreach (['description_pl', 'description_en'] as $field) {
+			if (($payload[$field] ?? null) !== null) {
+				throw new InvalidArgumentException(sprintf('%s: descriptions are no longer accepted in proposals - leave them out.', $field));
+			}
+		}
+		if (($payload['name_en'] ?? null) === null) {
 			return null;
 		}
-		if (count($given) !== count($fields)) {
-			throw new InvalidArgumentException('description_pl, name_en, description_en: all three together, or none.');
-		}
-		$nameEn = self::name($payload['name_en'], 'name_en');
-		return new ProposalDescription(
-			PlainPunctuation::apply(self::text($payload['description_pl'], 'description_pl')),
-			$nameEn,
-			PlainPunctuation::apply(self::text($payload['description_en'], 'description_en'))
-		);
+		return self::name($payload['name_en'], 'name_en');
 	}
 
 	/**
@@ -183,10 +167,9 @@ readonly class AgentProposal
 	}
 
 	/**
-	 * A description: paragraphs allowed (line breaks normalized to "\n"), every other control or
-	 * invisible character refused.
+	 * AgentCorrection's multi-line texts: paragraphs allowed (line breaks normalized to "\n"), every other
+	 * control or invisible character refused.
 	 */
-	/** Also AgentCorrection's: a multi-line text, line breaks the only control characters. */
 	public static function text(mixed $value, string $field): string
 	{
 		if (!is_string($value)) {

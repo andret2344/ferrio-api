@@ -69,15 +69,9 @@ class HolidayImportSubmission
 	#[ORM\Column(length: 500, nullable: true)]
 	private(set) ?string $note = null;
 
-	/** The description as this submission brought it; the tile shows the merged one (HolidayImportDescription). */
-	#[ORM\Column(type: 'text', nullable: true)]
-	private(set) ?string $descriptionPl = null;
-
+	/** The English name, when the agent's source gives one; "Add" prefills the English translation with it. */
 	#[ORM\Column(length: 255, nullable: true)]
 	private(set) ?string $nameEn = null;
-
-	#[ORM\Column(type: 'text', nullable: true)]
-	private(set) ?string $descriptionEn = null;
 
 	/** The agent's answer to a country conflict: 'same' or 'distinct' (ConflictResolution). */
 	#[ORM\Column(length: 8, nullable: true)]
@@ -121,9 +115,7 @@ class HolidayImportSubmission
 			$this->tags = null;
 		}
 		$this->note = $details->note;
-		$this->descriptionPl = $details->description?->descriptionPl;
-		$this->nameEn = $details->description?->nameEn;
-		$this->descriptionEn = $details->description?->descriptionEn;
+		$this->nameEn = $details->nameEn;
 	}
 
 	public function attachConflict(?ConflictAnswer $answer, ?string $conflictWith): void
@@ -131,10 +123,5 @@ class HolidayImportSubmission
 		$this->conflictResolution = $answer?->resolution->value;
 		$this->conflictReason = $answer?->reason;
 		$this->conflictWith = $conflictWith;
-	}
-
-	public function hasDescription(): bool
-	{
-		return $this->descriptionPl !== null;
 	}
 }

@@ -9,12 +9,13 @@ readonly class ProposalDetails
 {
 	/**
 	 * @param list<string> $tags tag slugs, each an existing tag
+	 * @param string|null $nameEn the English name, as the agent's source gives it
 	 */
 	public function __construct(
 		public ?string              $countryCode = null,
 		public array                $tags = [],
 		public ?string              $note = null,
-		public ?ProposalDescription $description = null
+		public ?string              $nameEn = null
 	)
 	{
 	}

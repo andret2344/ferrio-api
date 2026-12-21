@@ -3,7 +3,6 @@
 namespace App\DTO;
 
 use App\Entity\HolidayImportCandidate;
-use App\Entity\HolidayImportDescription;
 use App\Entity\HolidayImportSubmission;
 use App\Enum\ImportCandidateStatus;
 
@@ -17,7 +16,6 @@ readonly class ImportTile
 	 * @param list<array{candidate: HolidayCandidate, score: float}> $alternatives close stored names (AMBIGUOUS)
 	 * @param list<array{day: int, month: int, count: int}> $conflictingDates source dates the stored one contradicts
 	 * @param list<HolidayImportSubmission> $submissions who handed the import this holiday, oldest first
-	 * @param list<HolidayImportDescription> $descriptions versions of its merged description, oldest first
 	 * @param list<HolidayCandidate> $elsewhere stored holidays of the same name in other countries than the
 	 *                                          tile's - different holidays, shown so the admin knows
 	 */
@@ -28,7 +26,6 @@ readonly class ImportTile
 		public array                  $alternatives = [],
 		public array                  $conflictingDates = [],
 		public array                  $submissions = [],
-		public array                  $descriptions = [],
 		public array                  $elsewhere = []
 	)
 	{
@@ -36,18 +33,28 @@ readonly class ImportTile
 
 	/**
 	 * @param list<HolidayImportSubmission> $submissions
-	 * @param list<HolidayImportDescription> $descriptions
 	 */
-	public function withSubmissions(array $submissions, array $descriptions): self
+	public function withSubmissions(array $submissions): self
 	{
-		return new self($this->candidate, $this->status, $this->match, $this->alternatives, $this->conflictingDates, $submissions, $descriptions, $this->elsewhere);
+		return new self($this->candidate, $this->status, $this->match, $this->alternatives, $this->conflictingDates, $submissions, $this->elsewhere);
 	}
 
-	public function currentDescription(): ?HolidayImportDescription
+	/**
+	 * The English name agents gave most, the earliest on a tie.
+	 */
+	public function nameEn(): ?string
 	{
-		if ($this->descriptions === []) {
+		$counts = [];
+		foreach ($this->submissions as $submission) {
+			if ($submission->nameEn !== null) {
+				$counts[$submission->nameEn] = ($counts[$submission->nameEn] ?? 0) + 1;
+			}
+		}
+		if ($counts === []) {
 			return null;
 		}
-		return $this->descriptions[count($this->descriptions) - 1];
+		// arsort keeps the insertion order of equal counts, which is the submissions' order.
+		arsort($counts);
+		return (string)array_key_first($counts);
 	}
 }

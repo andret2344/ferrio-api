@@ -28,9 +28,9 @@ paths:
 AI agents (the first is OpenAI's Dot) propose **fixed** holidays for the import page through
 `POST /agent/proposals`; `GET /agent/proposals` lists the caller's own proposals;
 `GET /agent/vocabulary` gives the countries, tag slugs, languages, algorithms (with `example_args`) and the description style
-(`config/prompts/description_style*.txt`, the part of the generator's prompt without its DATE/SOURCE
-output contract - the generator pulls it in with `{file:...}`); `POST /agent/proposals/{id}/description`
-merges a description. No edit otherwise (resubmitting appends), no read access to tiles or other agents.
+for corrections (`config/prompts/description_style*.txt`, the part of the generator's prompt without its DATE/SOURCE
+output contract - the generator pulls it in with `{file:...}`). No edit (resubmitting appends), no read access to tiles
+or other agents.
 `docs/agent-instructions.md` is the text the user pastes into an agent: change it together with any
 change to the endpoints, verdicts, errors or limits.
 
@@ -80,10 +80,14 @@ Rules the code relies on:
 - `AgentProposal` validates input as hostile: http(s) URL without credentials (a `javascript:` URL
   would become a live link in the panel), no `\p{C}` characters in the name, ints for day/month.
   Optional: `country` and `tags` (must exist - `AgentVocabulary`, the same list the vocabulary
-  endpoint serves, else 422), `note` (500, one line), and `description_pl` + `name_en` +
-  `description_en` - all three or none, 4000 chars, line breaks the only control characters allowed;
-  every name (`AgentProposal::name`) and description goes through `PlainPunctuation`, in corrections too.
+  endpoint serves, else 422), `note` (500, one line), `name_en` (as an English source gives it; the
+  tile shows the most given, "Add" prefills the English name with it, not marked AI-generated). Every
+  name (`AgentProposal::name`) goes through `PlainPunctuation`, in corrections too.
   Stored on the submission as given, no FK (a deleted tag or country never breaks the history).
+  Proposals carry **no descriptions** since 2026-12-21: `description_pl` / `description_en` are a 422 -
+  324 agent submissions brought none, and the admin generates them anyway. The `holiday_import_description`
+  table and the submission's `description_pl` / `description_en` columns are unmapped, not yet dropped
+  (expand/contract phase B pending).
 - **Country conflicts** (`HolidayNameMatcher` stays name-only; the country is weighed next to it): the
   stored holiday compared is the agent's country's one of that name when there is one. When the name
   matches a stored holiday or only tiles of *other* countries, and both sides name a country,
@@ -98,8 +102,3 @@ Rules the code relies on:
   one carrying it, else one without countries; without a country (and every paste) the oldest. The
   blacklist is checked after the conflict and cannot be answered away. An answer sent where nothing
   conflicted is not stored: it would show in the panel as a decision about no holiday.
-- **Descriptions**: a tile has one merged description, the highest `HolidayImportDescription` version
-  (no FK to the tile, like submissions). The first submission bringing one makes version 1; later
-  ones keep theirs on the submission, and the response shows the current text and version (never its
-  author or sources) so the agent can merge: `base_version` must be the current one, else 409 with
-  the new current. Merges count toward the backstop.

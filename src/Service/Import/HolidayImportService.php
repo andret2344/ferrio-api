@@ -8,7 +8,6 @@ use App\DTO\ImportResult;
 use App\DTO\ImportPrefill;
 use App\DTO\ImportTile;
 use App\DTO\ParsedHoliday;
-use App\DTO\ProposalDescription;
 use App\DTO\SubmissionResult;
 use App\Entity\AdminUser;
 use App\Entity\AgentAccount;
@@ -17,7 +16,6 @@ use App\Entity\FixedHoliday;
 use App\Entity\FloatingHoliday;
 use App\Entity\HolidayBlacklistEntry;
 use App\Entity\HolidayImportCandidate;
-use App\Entity\HolidayImportDescription;
 use App\Entity\HolidayImportSubmission;
 use App\Entity\Language;
 use App\Enum\BlacklistReason;
@@ -259,63 +257,11 @@ class HolidayImportService
 		}
 		$submission = $this->record($agent, $proposal, $verdict, $tile->id, $now, $conflictWith);
 
-		$current = $this->firstDescription($agent, $tile, $submission, $proposal->details->description, $now);
-
 		$matchedName = null;
 		if ($verdict === SubmissionVerdict::JOINED) {
 			$matchedName = $tile->name;
 		}
-		// Shown only when someone else wrote it: that is when there is something to merge.
-		$shown = null;
-		if ($current !== null && $current->submissionId !== $submission->id) {
-			$shown = $current;
-		}
-		return new SubmissionResult($verdict, $matchedName, $submission->id, null, $shown);
-	}
-
-	/**
-	 * A merged description from an agent, accepted only on top of the version it merged.
-	 *
-	 * @throws DescriptionConflictException when the tile has moved on, carrying its current description
-	 * @throws InvalidArgumentException when the submission is not the agent's or its tile is gone
-	 */
-	public function mergeDescription(AgentAccount $agent, int $submissionId, int $baseVersion, ProposalDescription $description): HolidayImportDescription
-	{
-		$submission = $this->entityManager->getRepository(HolidayImportSubmission::class)->find($submissionId);
-		if ($submission === null || $submission->agent?->id !== $agent->id || $submission->candidateId === null) {
-			throw new InvalidArgumentException('No proposal of yours with that id reached a tile.');
-		}
-		$tile = $this->entityManager->getRepository(HolidayImportCandidate::class)->find($submission->candidateId);
-		if ($tile === null || $this->tile($tile)->status === ImportCandidateStatus::RESOLVED) {
-			throw new InvalidArgumentException('That holiday is no longer waiting for review.');
-		}
-		$current = $this->currentDescription($tile->id);
-		$currentVersion = 0;
-		if ($current !== null) {
-			$currentVersion = $current->version;
-		}
-		if ($baseVersion !== $currentVersion) {
-			throw new DescriptionConflictException($current);
-		}
-		$merged = new HolidayImportDescription($tile->id, $currentVersion + 1, $agent, null, $description, new DateTimeImmutable());
-		$this->entityManager->persist($merged);
-		$this->entityManager->flush();
-		return $merged;
-	}
-
-	public function currentDescription(int $candidateId): ?HolidayImportDescription
-	{
-		return $this->entityManager->getRepository(HolidayImportDescription::class)
-			->findOneBy(['candidateId' => $candidateId], ['version' => 'DESC']);
-	}
-
-	/**
-	 * @return list<HolidayImportDescription> every version, oldest first
-	 */
-	public function descriptionVersions(int $candidateId): array
-	{
-		return $this->entityManager->getRepository(HolidayImportDescription::class)
-			->findBy(['candidateId' => $candidateId], ['version' => 'ASC']);
+		return new SubmissionResult($verdict, $matchedName, $submission->id);
 	}
 
 	/**
@@ -466,7 +412,7 @@ class HolidayImportService
 
 	/**
 	 * What "Add" fills into the new holiday form: the date the sources agree on, the country and tags the
-	 * agents gave most, the merged description, and a source URL - the one the web check found if any,
+	 * agents gave most, the English name, and a source URL - the one the web check found if any,
 	 * else the first an agent named, which the form marks as unchecked.
 	 */
 	public function prefill(HolidayImportCandidate $candidate): ImportPrefill
@@ -508,7 +454,7 @@ class HolidayImportService
 			$primary['month'] ?? null,
 			$country,
 			array_map('strval', array_keys($tags)),
-			$tile->currentDescription(),
+			$tile->nameEn(),
 			$url,
 			$urlFromAgent
 		);
@@ -719,7 +665,7 @@ class HolidayImportService
 	}
 
 	/**
-	 * Attaches to each tile who submitted it and its description versions, with one query each for all.
+	 * Attaches to each tile who submitted it, with one query for all.
 	 *
 	 * @param list<ImportTile> $tiles
 	 * @return list<ImportTile>
@@ -744,12 +690,8 @@ class HolidayImportService
 		foreach ($rows as $row) {
 			$byTile[$row->candidateId][] = $row;
 		}
-		$descriptionsByTile = [];
-		foreach ($this->entityManager->getRepository(HolidayImportDescription::class)->findBy(['candidateId' => $ids], ['version' => 'ASC']) as $description) {
-			$descriptionsByTile[$description->candidateId][] = $description;
-		}
 		return array_map(
-			fn(ImportTile $tile) => $tile->withSubmissions($byTile[$tile->candidate->id] ?? [], $descriptionsByTile[$tile->candidate->id] ?? []),
+			fn(ImportTile $tile) => $tile->withSubmissions($byTile[$tile->candidate->id] ?? []),
 			$tiles
 		);
 	}
@@ -994,28 +936,6 @@ class HolidayImportService
 		}
 		$dateDiffers = $own->kind === 'fixed' && ($own->day !== $proposal->day || $own->month !== $proposal->month);
 		return ['stored' => $own, 'dateDiffers' => $dateDiffers];
-	}
-
-	/**
-	 * The tile's merged description: the first submission bringing one makes version 1; later ones
-	 * keep theirs on the submission for the agent to merge.
-	 */
-	private function firstDescription(
-		AgentAccount             $agent,
-		HolidayImportCandidate   $tile,
-		HolidayImportSubmission  $submission,
-		?ProposalDescription     $description,
-		DateTimeImmutable        $now
-	): ?HolidayImportDescription
-	{
-		$current = $this->currentDescription($tile->id);
-		if ($description === null || $current !== null) {
-			return $current;
-		}
-		$current = new HolidayImportDescription($tile->id, 1, $agent, $submission->id, $description, $now);
-		$this->entityManager->persist($current);
-		$this->entityManager->flush();
-		return $current;
 	}
 
 	/**

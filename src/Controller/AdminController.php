@@ -120,8 +120,8 @@ class AdminController extends AbstractController
 			$context['source']['url'] = $prefillUrl;
 		}
 
-		// "Add" on an import tile: everything the tile knows, for the admin to check before saving. The
-		// descriptions were written by agents, hence AI-generated; an agent's URL is marked unchecked.
+		// "Add" on an import tile: everything the tile knows, for the admin to check before saving. An
+		// agent's URL is marked unchecked; its English name is one a source gives, so not AI-generated.
 		$tileId = filter_var($request->query->get('tile'), FILTER_VALIDATE_INT);
 		$tile = null;
 		if ($tileId !== false && $tileId > 0) {
@@ -144,16 +144,14 @@ class AdminController extends AbstractController
 					$this->entityManager->getRepository(Category::class)->findBy(['slug' => $prefill->tagSlugs])
 				));
 			}
-			if ($prefill->description !== null) {
-				$context['source']['description'] = $prefill->description->descriptionPl;
-				$context['source']['ai_generated'] = true;
+			if ($prefill->nameEn !== null) {
 				foreach ($targets as $target) {
 					if ($target->code === 'en') {
 						$context['translations']['en'] = [
-							'name' => $prefill->description->nameEn,
-							'description' => $prefill->description->descriptionEn,
+							'name' => $prefill->nameEn,
+							'description' => '',
 							'url' => '',
-							'ai_generated' => true,
+							'ai_generated' => false,
 						];
 					}
 				}
