@@ -801,7 +801,10 @@ class HolidayImportService
 
 	/**
 	 * The stored holiday the proposal is compared with. The diff ranks by name alone; with a country,
-	 * that country's holiday of the name is the one, not whichever country's sorts first.
+	 * that country's holiday of the name is the one, not whichever country's sorts first. A name already
+	 * stored for two or more countries and none of the proposal's is compared with nothing: it is shared,
+	 * so another country is another holiday, and asking the agent about one of them - whichever the matcher
+	 * ranked first - would be a question about a random country.
 	 *
 	 * @param string[] $tokens
 	 * @return array{stored: ?HolidayCandidate, dateDiffers: bool}
@@ -814,15 +817,37 @@ class HolidayImportService
 			return ['stored' => null, 'dateDiffers' => false];
 		}
 		$country = $proposal->details->countryCode;
-		$own = null;
-		if ($country !== null) {
-			$own = self::ownCountry((new TileEvaluator($candidates))->sameName($tokens), $country, $proposal->day, $proposal->month);
-		}
-		if ($own === null) {
+		if ($country === null) {
 			return ['stored' => $row->candidate, 'dateDiffers' => $row->status === HolidayDiffStatus::DATE_MISMATCH];
 		}
-		$dateDiffers = $own->kind === 'fixed' && ($own->day !== $proposal->day || $own->month !== $proposal->month);
-		return ['stored' => $own, 'dateDiffers' => $dateDiffers];
+		$sameName = (new TileEvaluator($candidates))->sameName($tokens);
+		$own = self::ownCountry($sameName, $country, $proposal->day, $proposal->month);
+		if ($own !== null) {
+			$dateDiffers = $own->kind === 'fixed' && ($own->day !== $proposal->day || $own->month !== $proposal->month);
+			return ['stored' => $own, 'dateDiffers' => $dateDiffers];
+		}
+		if (self::sharedByCountries($sameName)) {
+			return ['stored' => null, 'dateDiffers' => false];
+		}
+		return ['stored' => $row->candidate, 'dateDiffers' => $row->status === HolidayDiffStatus::DATE_MISMATCH];
+	}
+
+	/**
+	 * Whether the stored holidays of a name belong to two or more countries and none is international.
+	 * An international one could be the same holiday as anyone's, so it keeps the question.
+	 *
+	 * @param list<HolidayCandidate> $sameName
+	 */
+	private static function sharedByCountries(array $sameName): bool
+	{
+		$countries = [];
+		foreach ($sameName as $candidate) {
+			if ($candidate->countryCode === null) {
+				return false;
+			}
+			$countries[$candidate->countryCode] = true;
+		}
+		return count($countries) >= 2;
 	}
 
 	/**

@@ -93,7 +93,9 @@ Rules the code relies on:
   matches a stored holiday or only tiles of *other* countries, and both sides name a country,
   the verdict is `conflict` (200, nothing filed, counts only toward the backstop) with what it
   matched - a stored holiday in full, another proposal by name and countries only. The agent resends
-  with `conflict_resolution` `same` / `distinct` + `conflict_reason`. `distinct` from a stored holiday
+  with `conflict_resolution` `same` / `distinct` + `conflict_reason`. No question when the name is stored
+  for two or more countries, none international and none the agent's (`HolidayImportService::storedFor`):
+  the name is shared, and the matcher would pick one of those countries at random to ask about. `distinct` from a stored holiday
   is kept on the tile (`distinct_from`); the panel would keep them
   apart anyway (`TileEvaluator` - another country is another holiday), but the record lets a later agent
   of that country skip the question. `same` links the tile to that holiday, the only way the panel

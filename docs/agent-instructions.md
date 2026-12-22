@@ -192,7 +192,11 @@ zgłaszaj go jako nowego - wyślij poprawkę daty.
 
 ### Konflikt kraju
 
-Werdykt `conflict` przychodzi, gdy podałeś kraj, a nazwa pasuje do czegoś przypisanego do innego kraju:
+Werdykt `conflict` przychodzi, gdy podałeś kraj, a nazwa pasuje do czegoś przypisanego do innego kraju.
+Nie przychodzi, gdy Ferrio ma tę nazwę już dla dwóch albo więcej krajów, a żadnego z nich nie jest twój (na
+przykład "Dzień Niepodległości"): taka nazwa jest wspólna, więc twoje zgłoszenie od razu trafia do przeglądu
+jako święto twojego kraju.
+
 
 ```json
 {

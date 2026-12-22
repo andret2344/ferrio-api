@@ -5,6 +5,7 @@ namespace App\Tests\Controller\Agent;
 use App\Entity\AdminUser;
 use App\Entity\AgentAccount;
 use App\Entity\Category;
+use App\Entity\Country;
 use App\Entity\CategoryTranslation;
 use App\Entity\HolidayImportCandidate;
 use App\Entity\HolidayImportSubmission;
@@ -234,6 +235,44 @@ class AgentProposalDetailsTest extends WebTestCase
 		$tiles = static::getContainer()->get(HolidayImportService::class)->tiles();
 		self::assertSame(ImportCandidateStatus::DATE_MISMATCH, $tiles[0]->status, 'The agent said it is the British holiday on another date');
 		self::assertSame('fixed:1', $tiles[0]->match?->key());
+	}
+
+	public function testANameStoredForSeveralCountriesIsNoConflictForAThirdOne(): void
+	{
+		// "Dzień Pierwszy Marca" stored for Great Britain and Poland: a shared name, like "Dzień Niepodległości".
+		$this->storeSecondBritishFirstOfMarch();
+		$this->entityManager->getConnection()->executeStatement("UPDATE fixed_holiday_metadata SET country_code = 'PL' WHERE id = 2");
+		$this->entityManager->persist(new Country('DE', 'Germany'));
+		$this->entityManager->flush();
+
+		$body = $this->submit($this->firstOfMarch('DE'));
+
+		self::assertResponseStatusCodeSame(201);
+		self::assertSame('created', $body['verdict'], 'No question about whichever of the two the matcher ranked first');
+		$tiles = static::getContainer()->get(HolidayImportService::class)->tiles();
+		self::assertSame(ImportCandidateStatus::MISSING, $tiles[0]->status);
+		self::assertSame(['fixed:1', 'fixed:2'], array_map(fn($holiday) => $holiday->key(), $tiles[0]->elsewhere) |> self::sorted(...));
+		self::assertNull($tiles[0]->candidate->distinctFrom, 'Nothing was answered, so nothing is recorded');
+	}
+
+	public function testANameStoredForOneCountryAndAnInternationalOneStillAsks(): void
+	{
+		$this->storeSecondBritishFirstOfMarch();
+		$this->entityManager->getConnection()->executeStatement("UPDATE fixed_holiday_metadata SET country_code = NULL WHERE id = 2");
+
+		// The international one could be the agent's holiday, so it is not treated as a new one.
+		self::assertContains($this->submit($this->firstOfMarch('PL'))['verdict'], ['exists', 'conflict']);
+		self::assertSame([], $this->tiles());
+	}
+
+	/**
+	 * @param list<string> $keys
+	 * @return list<string>
+	 */
+	private static function sorted(array $keys): array
+	{
+		sort($keys);
+		return $keys;
 	}
 
 	private function storeSecondBritishFirstOfMarch(): void
