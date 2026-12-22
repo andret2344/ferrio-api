@@ -87,7 +87,9 @@ would stall every other request of the admin's browser for those minutes. The de
 component lives in `assets/aiGenerate.ts` — `GenerateButton` takes an optional `enabled: () => boolean`
 predicate and derives `disabled` in `render()` from it and from whether its request runs. While a generation
 runs, its button and the field it writes into (lent to it as `target`) stay disabled and no `render()` can
-release them (any change on the page re-renders every button); only the answer does. The panels wire the following
+release them (any change on the page re-renders every button); only the answer does. While any generation
+runs, `DetailPage` also locks Save, Delete and Cancel (`#detail-cancel`) and `beforeunload` asks before leaving:
+a reload or navigation would lose the answer, which is paid for either way. The panels wire the following
 predicates through a `GenerateContext`, and `DetailPage` re-renders every button on any change:
 
 - **All AI buttons** require the date to be fully set: for fixed, both day and month are non-empty; for floating,

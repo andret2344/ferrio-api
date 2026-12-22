@@ -126,6 +126,7 @@ export class TranslationSection {
             country: context.country,
             enabled: () => context.dateReady() && context.sourceName() !== '',
             onGenerated: () => markAiGenerated(this.aiSwitch),
+            onBusyChange: context.generating,
         });
         const description = new GenerateButton(this.role('ai-description'), {
             type: 'description',
@@ -136,6 +137,7 @@ export class TranslationSection {
             country: context.country,
             enabled: () => context.dateReady() && this.nameInput.value.trim() !== '',
             onGenerated: () => markAiGenerated(this.aiSwitch),
+            onBusyChange: context.generating,
             sourceUrl: this.url.input,
             sourceSuggestions: this.role('url-suggestions'),
         });

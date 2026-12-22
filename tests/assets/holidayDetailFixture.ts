@@ -76,6 +76,7 @@ export function mountDetailPage(options: FixtureOptions = {}): void {
             </div>
             <div class='alert d-none' id='detail-error'></div>
             ${isNew ? '' : `<button type='button' id='detail-delete'></button>`}
+            <a href='/back' id='detail-cancel'>Cancel</a>
             <button type='button' id='detail-save' disabled><i class='bi bi-check-lg me-1'></i>Save</button>
             ${isNew ? '' : `<div id='delete-confirm-modal'></div><button type='button' id='detail-delete-confirm'><i class='bi bi-trash me-1'></i></button>`}
             <div id='toast-container'></div>

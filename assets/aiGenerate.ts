@@ -25,6 +25,8 @@ export interface GenerateFields {
     readonly country?: () => string | undefined;
     readonly enabled?: () => boolean;
     readonly onGenerated?: () => void;
+    /** Told when a request starts (true) and when its answer, or its failure, is in (false). */
+    readonly onBusyChange?: (busy: boolean) => void;
     /** The Source URL field a picked suggestion goes into. */
     readonly sourceUrl?: HTMLInputElement;
     /** Where the pages the web search returned are offered as the source. */
@@ -217,6 +219,7 @@ export class GenerateButton {
         this.busy = true;
         target.disabled = true;
         this.render();
+        this.fields.onBusyChange?.(true);
         try {
             const res = await axios.post('/admin/api/generate', this.payload(name, date));
             if (res.data.error) {
@@ -235,6 +238,7 @@ export class GenerateButton {
             this.busy = false;
             target.disabled = targetWasDisabled;
             this.render();
+            this.fields.onBusyChange?.(false);
         }
     }
 }

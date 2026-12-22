@@ -36,6 +36,8 @@ export interface GenerateContext {
     readonly dateReady: () => boolean;
     readonly sourceName: () => string;
     readonly country: () => string;
+    /** Every AI button reports here when its request starts and ends. */
+    readonly generating: (busy: boolean) => void;
 }
 
 /** A component tells its parent that its state changed; the parent re-renders what depends on it. */

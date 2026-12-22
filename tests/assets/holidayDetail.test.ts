@@ -175,6 +175,45 @@ describe('AI buttons', () => {
         expect(save().disabled).toBe(false);
     });
 
+    it('lock Save, Delete and Cancel while any generation runs, and ask before leaving', async () => {
+        await open({translations: {en: {name: 'Cat Day', description: null}}});
+        type(byId('source-name'), 'Dzień Psa');
+        const cancel = byId<HTMLAnchorElement>('detail-cancel');
+        const remove = byId<HTMLButtonElement>('detail-delete');
+        const leaving = () => {
+            const event = new Event('beforeunload', {cancelable: true});
+            globalThis.dispatchEvent(event);
+            return event.defaultPrevented;
+        };
+        expect([save().disabled, remove.disabled, leaving()]).toEqual([false, false, false]);
+
+        const first = pendingPost();
+        byId<HTMLButtonElement>('source-description-ai').click();
+        await settle();
+        const second = pendingPost();
+        role<HTMLButtonElement>(section('en'), 'ai-description').click();
+        await settle();
+        expect([save().disabled, remove.disabled]).toEqual([true, true]);
+        expect(cancel.classList.contains('disabled')).toBe(true);
+        expect(cancel.getAttribute('aria-disabled')).toBe('true');
+        const click = new MouseEvent('click', {cancelable: true});
+        cancel.dispatchEvent(click);
+        expect(click.defaultPrevented).toBe(true);
+        expect(leaving()).toBe(true);
+
+        first({result: 'Opis.', sources: []});
+        await settle();
+        expect([save().disabled, remove.disabled, leaving()]).toEqual([true, true, true]);
+
+        second({error: 'Overloaded'});
+        await settle();
+        expect([save().disabled, remove.disabled, leaving()]).toEqual([false, false, false]);
+        expect(cancel.classList.contains('disabled')).toBe(false);
+        const later = new MouseEvent('click', {cancelable: true});
+        cancel.dispatchEvent(later);
+        expect(later.defaultPrevented).toBe(false);
+    });
+
     it('release the button and the field after a failed request too', async () => {
         await open();
         const button = byId<HTMLButtonElement>('source-description-ai');

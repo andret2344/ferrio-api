@@ -33,6 +33,7 @@ export class SourcePanel {
                 country: context.country,
                 enabled: () => context.dateReady() && this.name() !== '',
                 onGenerated: () => markAiGenerated(this.aiSwitch),
+                onBusyChange: context.generating,
                 sourceUrl: this.url.input,
                 sourceSuggestions: document.getElementById('source-url-suggestions'),
                 dateNote: document.getElementById('source-date-note'),

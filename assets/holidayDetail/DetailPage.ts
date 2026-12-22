@@ -41,7 +41,10 @@ function renderLoading(button: HTMLButtonElement, idleIcon: string, loading: boo
  * The holiday detail page (/admin/holiday/{kind}/{id|new}), composed of three panels. Every panel
  * owns its part of the DOM and reports changes through onChange; the page then re-renders what
  * depends on more than one panel - the Save button and the AI buttons. Its own state is whether a
- * save or a delete is running and the error to show.
+ * save or a delete is running, how many AI generations are, and the error to show.
+ *
+ * While any generation runs, Save, Delete and Cancel are locked and leaving the page asks first: the
+ * answer would be lost, and the request is paid for either way.
  */
 export class DetailPage {
     private readonly isNew: boolean;
@@ -55,7 +58,10 @@ export class DetailPage {
     private readonly saveBtn = document.getElementById('detail-save') as HTMLButtonElement;
     private readonly saveIcon: string;
     private readonly errorBox = document.getElementById('detail-error') as HTMLElement;
+    private readonly deleteBtn = document.getElementById('detail-delete') as HTMLButtonElement | null;
+    private readonly cancelLink = document.getElementById('detail-cancel') as HTMLAnchorElement | null;
     private saving = false;
+    private generations = 0;
     private error = '';
 
     constructor(root: HTMLElement) {
@@ -73,6 +79,7 @@ export class DetailPage {
             dateReady: () => this.metadata.dateReady(),
             sourceName: () => this.source.name(),
             country: () => this.metadata.country(),
+            generating: busy => this.generating(busy),
         };
         this.metadata = new MetadataPanel(kind, parseJson<TagDefinition[]>(root.dataset.tags, []), onChange);
         this.source = new SourcePanel(context, onChange);
@@ -87,7 +94,27 @@ export class DetailPage {
         this.useFixedDropdowns();
         this.saveBtn.addEventListener('click', () => void this.save());
         this.attachDelete();
+        this.guardLeaving();
         this.render();
+    }
+
+    private generating(busy: boolean): void {
+        this.generations += busy ? 1 : -1;
+        this.render();
+    }
+
+    private guardLeaving(): void {
+        this.cancelLink?.addEventListener('click', event => {
+            if (this.generations > 0) {
+                event.preventDefault();
+            }
+        });
+        globalThis.addEventListener('beforeunload', event => {
+            if (this.generations > 0) {
+                event.preventDefault();
+                event.returnValue = '';
+            }
+        });
     }
 
     private hasPendingChanges(): boolean {
@@ -98,7 +125,15 @@ export class DetailPage {
     }
 
     private render(): void {
-        this.saveBtn.disabled = this.saving || !this.hasPendingChanges();
+        const generating = this.generations > 0;
+        this.saveBtn.disabled = this.saving || generating || !this.hasPendingChanges();
+        if (this.deleteBtn) {
+            this.deleteBtn.disabled = generating;
+        }
+        if (this.cancelLink) {
+            this.cancelLink.classList.toggle('disabled', generating);
+            this.cancelLink.setAttribute('aria-disabled', String(generating));
+        }
         renderLoading(this.saveBtn, this.saveIcon, this.saving);
         this.errorBox.textContent = this.error;
         this.errorBox.classList.toggle('d-none', this.error === '');
@@ -151,7 +186,7 @@ export class DetailPage {
     }
 
     private attachDelete(): void {
-        const deleteBtn = document.getElementById('detail-delete');
+        const deleteBtn = this.deleteBtn;
         const confirmBtn = document.getElementById('detail-delete-confirm') as HTMLButtonElement | null;
         const modalEl = document.getElementById('delete-confirm-modal');
         if (this.isNew || this.deleteUrl === '' || !deleteBtn || !confirmBtn || !modalEl) {
