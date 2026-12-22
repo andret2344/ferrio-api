@@ -2,6 +2,8 @@
 paths:
   - "assets/**/*.ts"
   - "tsconfig.json"
+  - "tests/assets/**"
+  - "vitest.config.mts"
 ---
 
 ## TypeScript conventions
@@ -14,3 +16,26 @@ paths:
 - Prefer `element.dataset.foo` over `element.getAttribute('data-foo')` when reading `data-*` attributes.
 - Mark all interface properties `readonly` by default. Interfaces describe shapes that are passed around, not
   mutable state — if a property genuinely needs to be reassigned, model the mutability on a class instead.
+
+## Components
+
+A page script with more than a handful of interacting fields is split into component classes, as
+`assets/holidayDetail/` is. Each component owns a part of the DOM, keeps its state in private fields and
+derives that DOM from the state in one `render()`; it tells its parent about a change through an `onChange`
+callback, and the parent re-renders whatever depends on more than one component. Nobody else writes to a
+component's DOM - a component changes only elements it owns or is handed in its constructor (`GenerateButton`
+is lent the field it fills). The reason: two places setting the same `disabled` is how the AI button got
+unlocked mid-request. Pure logic (no DOM) stays in plain functions, as `textDiff.ts` does.
+
+A widget that appears in fragments the server swaps in later is a custom element instead, so it needs no
+wiring: `<local-time>` (`assets/localTime.ts`) is the first. Light DOM only, no Shadow DOM - the page's
+Bootstrap styles must reach it.
+
+## Tests
+
+Vitest with jsdom, `yarn test`; files in `tests/assets/*.test.ts`. A page test mounts the template's markup
+from a fixture (`tests/assets/holidayDetailFixture.ts` - keep it in step with the Twig template), mocks
+`axios`, `bootstrap` and `toast`, and drives the page through DOM events. A script that registers a
+`DOMContentLoaded` listener is started by catching that listener (see `open()` in `holidayDetail.test.ts`):
+dispatching the event would also wake every copy imported by earlier tests. CI runs it as the `frontend` job,
+which the image build needs.

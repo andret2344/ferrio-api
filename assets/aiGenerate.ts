@@ -14,10 +14,11 @@ export interface FloatingRule {
 
 export type GenerateDate = FixedDate | FloatingRule;
 
-interface GenerateFields {
+export interface GenerateFields {
     readonly type: 'description_pl' | 'description' | 'name';
     readonly language?: string;
-    readonly target: () => HTMLTextAreaElement | HTMLInputElement | null;
+    /** The field the answer is written into. */
+    readonly target: HTMLTextAreaElement | HTMLInputElement;
     readonly name: () => string;
     /** Null while the date or the rule is incomplete or invalid. */
     readonly date: () => GenerateDate | null;
@@ -25,15 +26,11 @@ interface GenerateFields {
     readonly enabled?: () => boolean;
     readonly onGenerated?: () => void;
     /** The Source URL field a picked suggestion goes into. */
-    readonly sourceUrl?: () => HTMLInputElement | null;
+    readonly sourceUrl?: HTMLInputElement;
     /** Where the pages the web search returned are offered as the source. */
-    readonly sourceSuggestions?: () => HTMLElement | null;
+    readonly sourceSuggestions?: HTMLElement | null;
     /** Where a disagreement between the holiday's date and the sources is shown. */
-    readonly dateNote?: () => HTMLElement | null;
-}
-
-export interface GenerateHandle {
-    readonly refresh: () => void;
+    readonly dateNote?: HTMLElement | null;
 }
 
 interface SourceSuggestion {
@@ -154,65 +151,90 @@ function showDateNote(container: HTMLElement | null, note: string | null): void 
     container.append(icon, label, text);
 }
 
-export function attachGenerateHandler(btn: HTMLButtonElement, fields: GenerateFields): GenerateHandle {
-    const refresh = (): void => {
-        if (fields.enabled) {
-            btn.disabled = !fields.enabled();
-        }
-    };
-    btn.addEventListener('click', async () => {
-        const target = fields.target();
-        const name = (fields.name() || '').trim();
-        const date = fields.date();
+const SPINNER_ICON = 'bi bi-arrow-repeat spin-icon';
 
-        if (!target || !name || !date) {
+/**
+ * Ticks an "AI-generated content" switch through its change event, so whoever listens to the switch
+ * (dirty tracking) hears it as if the admin had clicked it.
+ */
+export function markAiGenerated(checkbox: HTMLInputElement): void {
+    if (!checkbox.checked) {
+        checkbox.checked = true;
+        checkbox.dispatchEvent(new Event('change', {bubbles: true}));
+    }
+}
+
+/**
+ * One AI sparkle button. Its state is whether a generation runs; render() derives the button from
+ * that and from the `enabled` predicate, so nothing outside can unlock it mid-request. The field it
+ * writes into is lent to it: disabled while the request runs, released before the answer is written,
+ * so the field's own input listeners see an enabled field.
+ */
+export class GenerateButton {
+    private busy = false;
+    private readonly idleIcon: string;
+
+    constructor(private readonly button: HTMLButtonElement, private readonly fields: GenerateFields) {
+        this.idleIcon = button.querySelector('i')?.className ?? '';
+        button.addEventListener('click', () => void this.generate());
+        this.render();
+    }
+
+    render(): void {
+        let enabled = true;
+        if (this.fields.enabled) {
+            enabled = this.fields.enabled();
+        }
+        this.button.disabled = this.busy || !enabled;
+        const icon = this.button.querySelector('i');
+        if (icon) {
+            icon.className = this.busy ? SPINNER_ICON : this.idleIcon;
+        }
+    }
+
+    private payload(name: string, date: GenerateDate): Record<string, unknown> {
+        const payload: Record<string, unknown> = {...date, type: this.fields.type, name};
+        if (this.fields.language) {
+            payload.language = this.fields.language;
+        }
+        const country = this.fields.country?.();
+        if (country && country !== 'null') {
+            payload.country = country;
+        }
+        return payload;
+    }
+
+    private async generate(): Promise<void> {
+        const target = this.fields.target;
+        const name = this.fields.name().trim();
+        const date = this.fields.date();
+        if (!name || !date) {
             showToast('danger', 'Fill in the date (or a valid rule) and the name first.');
             return;
         }
 
-        const icon = btn.querySelector('i');
-        const originalClass = icon?.className ?? '';
-        if (icon) {
-            icon.className = 'bi bi-arrow-repeat spin-icon';
-        }
-        btn.disabled = true;
-
+        const targetWasDisabled = target.disabled;
+        this.busy = true;
+        target.disabled = true;
+        this.render();
         try {
-            const payload: Record<string, unknown> = {
-                ...date,
-                type: fields.type,
-                name,
-            };
-            if (fields.language) {
-                payload.language = fields.language;
-            }
-            if (fields.country) {
-                const country = fields.country();
-                if (country && country !== 'null') {
-                    payload.country = country;
-                }
-            }
-            const res = await axios.post('/admin/api/generate', payload);
+            const res = await axios.post('/admin/api/generate', this.payload(name, date));
             if (res.data.error) {
                 showToast('danger', res.data.error);
             } else {
+                target.disabled = targetWasDisabled;
                 target.value = res.data.result;
                 target.dispatchEvent(new Event('input', {bubbles: true}));
-                showSourceSuggestions(fields.sourceSuggestions?.() ?? null, fields.sourceUrl?.() ?? null, res.data.sources ?? []);
-                showDateNote(fields.dateNote?.() ?? null, res.data.date_note ?? null);
-                if (fields.onGenerated) {
-                    fields.onGenerated();
-                }
+                showSourceSuggestions(this.fields.sourceSuggestions ?? null, this.fields.sourceUrl ?? null, res.data.sources ?? []);
+                showDateNote(this.fields.dateNote ?? null, res.data.date_note ?? null);
+                this.fields.onGenerated?.();
             }
         } catch {
             showToast('danger', 'Failed to generate.');
         } finally {
-            if (icon) {
-                icon.className = originalClass;
-            }
-            refresh();
+            this.busy = false;
+            target.disabled = targetWasDisabled;
+            this.render();
         }
-    });
-    refresh();
-    return {refresh};
+    }
 }

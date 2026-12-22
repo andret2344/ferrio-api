@@ -10,6 +10,8 @@ paths:
   - "templates/admin/create.html.twig"
   - "templates/admin/floating.html.twig"
   - "assets/holidayDetail.ts"
+  - "assets/holidayDetail/**"
+  - "tests/assets/holidayDetail*"
   - "assets/aiGenerate.ts"
   - "assets/create.ts"
   - "tests/Controller/Admin/GenerateDescriptionControllerTest.php"
@@ -39,7 +41,8 @@ and a × to delete a translation). The "Add translation" dropdown auto-closes af
 once every language has been added. Save (in edit mode: `POST /admin/api/holiday/{kind}/{id}`) is a single
 CSRF-protected JSON call that upserts the metadata + the PL source row + every dirty/added/removed translation in one
 transaction. Translation rows whose name and description both come in empty are deleted server-side. The frontend
-(`assets/holidayDetail.ts`) tracks dirty state across all sections and only enables Save when something has changed.
+(`assets/holidayDetail/`, components after `rules/typescript.md`: `DetailPage` composes `MetadataPanel`,
+`SourcePanel` and `TranslationsPanel` of `TranslationSection`s, with `TagPicker` and `UrlField`) tracks dirty state across all sections and only enables Save when something has changed.
 In edit mode the actions row also exposes a Delete button (red, bottom-left) that opens a yes/no confirmation modal;
 on confirm the frontend POSTs `/admin/api/holiday/{kind}/{id}/delete` (CSRF-protected) which removes the metadata in
 a transaction — related holiday translations, error reports, and tag join rows cascade via Doctrine/DB constraints;
@@ -81,10 +84,11 @@ up to `MAX_CONTINUATIONS` times by sending the paused content back; and the HTTP
 non-streaming request with searches stays silent far longer than the client's 60 s default. Before calling
 Anthropic it releases the session (`$request->getSession()->save()`): sessions are locked files, and one left open
 would stall every other request of the admin's browser for those minutes. The detail page's Source description and per-translation sections each have AI sparkle buttons. The shared
-helper lives in `assets/aiGenerate.ts` — `attachGenerateHandler` accepts an optional `enabled: () => boolean`
-predicate and returns a `GenerateHandle` with a `refresh()` that re-evaluates `disabled` (also called after each
-generation finishes, instead of unconditionally re-enabling). The detail page wires the following predicates and calls
-`refreshAiButtons()` whenever date/algorithmArgs, source name, or any translation name changes:
+component lives in `assets/aiGenerate.ts` — `GenerateButton` takes an optional `enabled: () => boolean`
+predicate and derives `disabled` in `render()` from it and from whether its request runs. While a generation
+runs, its button and the field it writes into (lent to it as `target`) stay disabled and no `render()` can
+release them (any change on the page re-renders every button); only the answer does. The panels wire the following
+predicates through a `GenerateContext`, and `DetailPage` re-renders every button on any change:
 
 - **All AI buttons** require the date to be fully set: for fixed, both day and month are non-empty; for floating,
   `algorithmArgs` is non-empty.
@@ -100,5 +104,5 @@ button **never writes into it**: it lists the returned `sources` under the field
 `aiGenerate.ts` with `textContent`, never markup), the model's pick marked "AI pick", each with Visit and Use. Only Use
 fills the field. A page the model names is no proof the text rests on it, which is why the admin opens and picks it.
 A "Visit URL" link next to the field appears only while the value matches a deliberately loose `https?://`
-pattern (`VISIT_URL_PATTERN` in `holidayDetail.ts`). Rows the admin creates store an empty URL as `''`, as they always
+pattern (`VISIT_URL_PATTERN` in `holidayDetail/UrlField.ts`). Rows the admin creates store an empty URL as `''`, as they always
 have.

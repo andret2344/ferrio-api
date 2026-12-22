@@ -43,6 +43,28 @@ jobs:
       - name: Run PHPUnit
         run: vendor/bin/phpunit
 
+  frontend:
+    name: Vitest
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: '26'
+
+      # The same pinned Yarn Classic as the Dockerfile's assets stage, which reads yarn.lock (v1).
+      - name: Install Yarn
+        run: npm install -g yarn@1.22.22
+
+      - name: Install dependencies
+        run: yarn install --frozen-lockfile --non-interactive
+
+      - name: Run Vitest
+        run: yarn test
+
   contract-immutability:
     name: Contract fixtures are append-only
     runs-on: ubuntu-latest
@@ -93,7 +115,7 @@ jobs:
   # server, so GitHub holds no key to it. Pull requests never publish.
   image:
     name: Build & push images (GHCR)
-    needs: [ test, contract-immutability, destructive-migrations ]
+    needs: [ test, frontend, contract-immutability, destructive-migrations ]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
 

@@ -7,6 +7,8 @@ paths:
 
 ## Testing
 
+PHP tests below; the frontend's Vitest tests (`tests/assets/`, `yarn test`) are in `rules/typescript.md`.
+
 - Tests extend `WebTestCase` and use `Liip\TestFixturesBundle` with `DAMA\DoctrineTestBundle` for transactional test
   isolation.
 - Fixtures live in `tests/Fixture/` and are loaded per-test in `setUp()`.

@@ -9,6 +9,7 @@ paths:
   - "tests/Service/AlgorithmResolverTest.php"
   - "templates/admin/holiday_detail.html.twig"
   - "assets/holidayDetail.ts"
+  - "assets/holidayDetail/MetadataPanel.ts"
 ---
 
 ## Algorithm Resolver (v3)
