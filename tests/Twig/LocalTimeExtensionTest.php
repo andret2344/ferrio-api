@@ -13,7 +13,7 @@ class LocalTimeExtensionTest extends TestCase
 	{
 		$html = LocalTimeExtension::localTime(new DateTimeImmutable('2026-12-20 14:33:00 UTC'), 'date', 'Checked ', 'muted');
 
-		self::assertSame('<time datetime="2026-12-20T14:33:00+00:00" data-local="date" data-local-title-prefix="Checked " class="muted">2026-12-20 UTC</time>', $html);
+		self::assertSame('<local-time datetime="2026-12-20T14:33:00+00:00" format="date" title-prefix="Checked " class="muted">2026-12-20 UTC</local-time>', $html);
 	}
 
 	public function testRendersNothingForNoMoment(): void

@@ -31,9 +31,10 @@ open (`assets/sidebar.ts`), so every admin route must be in exactly one of the t
 collapsed. Holiday detail and new pages count as Fixed or Floating by their `kind`.
 
 Moments are shown in the admin's time zone, not the server's UTC: render them with Twig's
-`local_time(at, 'datetime'|'date'|'relative', title_prefix, class)` (`LocalTimeExtension`), which
-`assets/localTime.ts` rewrites in the browser, also in fragments inserted later; never `|date()` for
-display. Form inputs work the same way: a `datetime-local` marked `data-utc-input` (poll start/end) is
+`local_time(at, 'datetime'|'date'|'relative', title_prefix, class)` (`LocalTimeExtension`), which emits a
+`<local-time datetime format title-prefix>` custom element (`assets/localTime.ts`) that renders itself, also in
+fragments inserted later, with no wiring; `format='title'` by hand keeps the text and only sets the hover title.
+Never `|date()` for display. Form inputs work the same way: a `datetime-local` marked `data-utc-input` (poll start/end) is
 shown in the browser's zone and sent back as UTC.
 
 Reports moderation (`AdminReportController`) is split into four separate entries in the Inbox group — one page per report

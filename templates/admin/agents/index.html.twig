@@ -44,8 +44,8 @@
 								<td>
 									{% if agent.disabled %}
 										{% if agent.disabledAt %}
-											<time class='agent-status agent-status-disabled' datetime='{{ agent.disabledAt|date('c') }}'
-											      data-local='title' data-local-title-prefix='Disabled '>disabled</time>
+											<local-time class='agent-status agent-status-disabled' datetime='{{ agent.disabledAt|date('c') }}'
+											            format='title' title-prefix='Disabled '>disabled</local-time>
 										{% else %}
 											<span class='agent-status agent-status-disabled'>disabled</span>
 										{% endif %}

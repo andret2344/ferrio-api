@@ -9,8 +9,8 @@ use Twig\Extension\AbstractExtension;
 use Twig\TwigFunction;
 
 /**
- * `local_time(at, style)` renders a moment as a `<time>` that `assets/localTime.ts` rewrites in the
- * browser's time zone: the server runs in UTC and does not know where the admin is. The text inside
+ * `local_time(at, style)` renders a moment as a `<local-time>` element (`assets/localTime.ts`) that shows it
+ * in the browser's time zone: the server runs in UTC and does not know where the admin is. The text inside
  * is the UTC fallback shown until the script runs. Styles: `datetime` (2026-12-20 15:33), `date`
  * (2026-12-20, exact time on hover) and `relative` (5 hours ago, exact time on hover).
  */
@@ -38,18 +38,18 @@ class LocalTimeExtension extends AbstractExtension
 		$format = self::FALLBACK_FORMATS[$style] ?? throw new InvalidArgumentException('Unknown local_time style: ' . $style);
 		$attributes = [
 			'datetime' => $at->format(DateTimeInterface::ATOM),
-			'data-local' => $style,
+			'format' => $style,
 		];
 		if ($titlePrefix !== null) {
-			$attributes['data-local-title-prefix'] = $titlePrefix;
+			$attributes['title-prefix'] = $titlePrefix;
 		}
 		if ($class !== null) {
 			$attributes['class'] = $class;
 		}
-		$html = '<time';
+		$html = '<local-time';
 		foreach ($attributes as $name => $value) {
 			$html .= ' ' . $name . '="' . htmlspecialchars($value, ENT_QUOTES | ENT_HTML5) . '"';
 		}
-		return $html . '>' . $at->format($format) . ' UTC</time>';
+		return $html . '>' . $at->format($format) . ' UTC</local-time>';
 	}
 }

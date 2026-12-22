@@ -1,6 +1,13 @@
 /**
- * Rewrites every `<time data-local>` (Twig's `local_time()`) in the browser's time zone; the server
- * runs in UTC. Covers fragments inserted later (inbox rows, tiles) and refreshes relative times.
+ * `<local-time>` (Twig's `local_time()`): a moment shown in the browser's time zone, as the server runs
+ * in UTC. A custom element renders itself when it enters the page, so fragments inserted later (inbox
+ * rows, tiles, cards) need no wiring; the text inside is the UTC fallback until the script runs.
+ *
+ *   <local-time datetime="2026-12-20T14:33:00+00:00" format="date" title-prefix="Checked ">2026-12-20 UTC</local-time>
+ *
+ * Formats: `datetime` (2026-12-20 15:33), `date` (2026-12-20), `relative` (5 hours ago, refreshed every
+ * minute) and `title` (the text is left alone, only the hover title shows the moment). Every format
+ * puts the exact moment in the title.
  */
 
 const EXACT = new Intl.DateTimeFormat('sv-SE', {
@@ -15,7 +22,7 @@ export function formatExact(date: Date): string {
     return EXACT.format(date);
 }
 
-function formatRelative(date: Date, now: Date): string {
+export function formatRelative(date: Date, now: Date): string {
     const seconds = Math.round((date.getTime() - now.getTime()) / 1000);
     const past = Math.abs(seconds);
     if (past < 45) {
@@ -33,24 +40,75 @@ function formatRelative(date: Date, now: Date): string {
     return DAY.format(date);
 }
 
-function render(el: HTMLElement, now: Date): void {
-    const date = new Date(el.getAttribute('datetime') ?? '');
-    if (Number.isNaN(date.getTime())) {
-        return;
+export class LocalTime extends HTMLElement {
+    static readonly observedAttributes = ['datetime', 'format', 'title-prefix'];
+
+    /** The relative ones on the page, refreshed by one shared timer that runs only while there are any. */
+    private static readonly relative = new Set<LocalTime>();
+    private static timer: ReturnType<typeof setInterval> | null = null;
+
+    connectedCallback(): void {
+        this.render(new Date());
+        this.track();
     }
-    const exact = formatExact(date);
-    el.title = `${el.dataset.localTitlePrefix ?? ''}${exact}`;
-    switch (el.dataset.local) {
-        case 'datetime':
-            el.textContent = exact;
-            break;
-        case 'date':
-            el.textContent = DAY.format(date);
-            break;
-        case 'relative':
-            el.textContent = formatRelative(date, now);
-            break;
+
+    disconnectedCallback(): void {
+        LocalTime.relative.delete(this);
+        LocalTime.stopWhenIdle();
     }
+
+    attributeChangedCallback(): void {
+        if (this.isConnected) {
+            this.render(new Date());
+            this.track();
+        }
+    }
+
+    render(now: Date): void {
+        const date = new Date(this.getAttribute('datetime') ?? '');
+        if (Number.isNaN(date.getTime())) {
+            return;
+        }
+        const exact = formatExact(date);
+        this.title = `${this.getAttribute('title-prefix') ?? ''}${exact}`;
+        switch (this.getAttribute('format') ?? 'datetime') {
+            case 'datetime':
+                this.textContent = exact;
+                break;
+            case 'date':
+                this.textContent = DAY.format(date);
+                break;
+            case 'relative':
+                this.textContent = formatRelative(date, now);
+                break;
+        }
+    }
+
+    private track(): void {
+        if (this.getAttribute('format') === 'relative') {
+            LocalTime.relative.add(this);
+            LocalTime.timer ??= setInterval(() => LocalTime.refresh(), RELATIVE_REFRESH_MS);
+        } else {
+            LocalTime.relative.delete(this);
+            LocalTime.stopWhenIdle();
+        }
+    }
+
+    private static refresh(): void {
+        const now = new Date();
+        LocalTime.relative.forEach(element => element.render(now));
+    }
+
+    private static stopWhenIdle(): void {
+        if (LocalTime.relative.size === 0 && LocalTime.timer !== null) {
+            clearInterval(LocalTime.timer);
+            LocalTime.timer = null;
+        }
+    }
+}
+
+if (!customElements.get('local-time')) {
+    customElements.define('local-time', LocalTime);
 }
 
 /** "2026-12-20T15:33" for a datetime-local input, in the browser's time zone. */
@@ -79,27 +137,4 @@ function attachUtcInputs(): void {
     });
 }
 
-function renderWithin(root: ParentNode, now: Date): void {
-    if (root instanceof HTMLElement && root.matches('[data-local]')) {
-        render(root, now);
-    }
-    root.querySelectorAll<HTMLElement>('[data-local]').forEach(el => render(el, now));
-}
-
-document.addEventListener('DOMContentLoaded', () => {
-    renderWithin(document, new Date());
-    attachUtcInputs();
-    // Text nodes the rendering itself adds are not elements, so this never feeds itself.
-    new MutationObserver(records => {
-        const now = new Date();
-        records.forEach(record => record.addedNodes.forEach(node => {
-            if (node instanceof HTMLElement) {
-                renderWithin(node, now);
-            }
-        }));
-    }).observe(document.body, {childList: true, subtree: true});
-    setInterval(() => {
-        const now = new Date();
-        document.querySelectorAll<HTMLElement>('[data-local="relative"]').forEach(el => render(el, now));
-    }, RELATIVE_REFRESH_MS);
-});
+document.addEventListener('DOMContentLoaded', attachUtcInputs);
