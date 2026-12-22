@@ -57,8 +57,13 @@ Limits (`AgentQuota`, overridable per account through `AgentLimits`): 60 filed c
 
 Panel (`AdminCorrectionController`, `/admin/corrections`): filters status (default waiting, oldest
 first) / agent / field, `?correction=` shows one. Each card renders a side-by-side diff: the server puts
-both values in `data-diff-left/right`, `assets/textDiff.ts` aligns sentences and marks words, and
-`corrections.ts` folds runs of two or more unchanged sentences (one kept around each change) behind a button. Decisions go
+both values in `data-diff-left/right`, `assets/textDiff.ts` aligns paragraphs and marks words, and
+`corrections.ts` folds runs of two or more unchanged paragraphs (one kept around each change) behind a button. Decisions go
 to `POST /admin/corrections/{id}/decide` (`accept` / `reject` item ids, `reason`, `confirm_delete` for a
-delete), which answers the re-rendered card. The sidebar badge is `AdminNavRuntime`'s
+delete), which answers the re-rendered card.
+A changed paragraph is always shown whole, also when one word changed in a long description with no line
+breaks: the admin needs the context to judge the change. Never split the diff into sentences and never trim a
+changed paragraph to the words around the change; the word marks inside it are what points at the change.
+Every card with a pending change has the Accept/Reject all/selected bar and a checkbox per change, even with
+a single one (the delete card keeps its own buttons). The sidebar badge is `AdminNavRuntime`'s
 `correctionsWaiting`; the holiday page shows an alert while a correction of it waits.

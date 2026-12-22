@@ -426,8 +426,8 @@ Zasady:
   Ferrio już ma, wypada z poprawki.
 - **Wartość zmiany to zawsze cała nowa wartość pola**: pełna lista tagów, cały opis, cały obiekt `args`.
 - **Opis poprawiaj punktowo.** Zostaw poprawne zdania słowo w słowo i zmień tylko te z błędem:
-  administrator widzi zmianę zdanie po zdaniu, a przepisany od nowa tekst ukrywa, co naprawdę
-  poprawiłeś. Opis nowy albo zły w całości pisz według stylu ze słownika: `description_style.pl` po
+  administrator widzi zmieniony akapit w całości z podświetlonymi zmienionymi słowami, a przepisany od
+  nowa tekst podświetla wszystko i ukrywa, co naprawdę poprawiłeś. Opis nowy albo zły w całości pisz według stylu ze słownika: `description_style.pl` po
   polsku, `description_style.en` po angielsku i - w danym języku - w każdym innym.
 - **Nowe tłumaczenie zaczyna się od nazwy.** `descriptions` albo `urls` w języku, w którym święto nie ma
   nazwy, wymagają `names` w tym samym języku w tej samej poprawce (inaczej 422). Nazwy w każdym języku

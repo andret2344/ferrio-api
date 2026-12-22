@@ -85,7 +85,7 @@
 				{% set state = row.status.value %}
 				{% set pair = heads[state] %}
 				<div class='corr-item {{ state != 'pending' ? 'corr-item-decided' }}' data-correction-item='{{ item.id }}'>
-					{% if state == 'pending' and card.pending > 1 %}
+					{% if state == 'pending' %}
 						<input type='checkbox' class='form-check-input mt-1' data-correction-select='{{ item.id }}' aria-label='Select this change'>
 					{% else %}
 						<span></span>
@@ -129,7 +129,7 @@
 			{% endfor %}
 		</div>
 
-		{% if card.pending > 1 %}
+		{% if card.pending > 0 %}
 			<div class='corr-bulk'>
 				<span class='text-muted small' data-correction-selection>{{ card.pending }} waiting · 0 selected</span>
 				<div class='btn-group' role='group' aria-label='Accept'>
@@ -140,10 +140,6 @@
 					<button type='button' class='btn btn-sm btn-danger' data-correction-bulk='reject-all'><i class='bi bi-x-octagon me-1'></i>Reject all</button>
 					<button type='button' class='btn btn-sm btn-outline-danger' data-correction-bulk='reject-selected' disabled><i class='bi bi-x-lg me-1'></i>Reject selected</button>
 				</div>
-				<input class='form-control form-control-sm corr-reason-input' placeholder='Reject reason (optional)' maxlength='2000' data-reject-reason>
-			</div>
-		{% elseif card.pending == 1 %}
-			<div class='corr-bulk'>
 				<input class='form-control form-control-sm corr-reason-input' placeholder='Reject reason (optional)' maxlength='2000' data-reject-reason>
 			</div>
 		{% endif %}

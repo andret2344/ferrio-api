@@ -64,19 +64,19 @@ function rowCells(row: DiffRow): HTMLElement[] {
     return [leftCell, rightCell];
 }
 
-/** A full-width row standing for unchanged sentences; a click puts them back in its place. */
+/** A full-width row standing for unchanged paragraphs; a click puts them back in its place. */
 function fold(rows: readonly DiffRow[]): HTMLElement {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'corr-fold';
-    button.textContent = `${rows.length} unchanged ${rows.length === 1 ? 'sentence' : 'sentences'} - show`;
+    button.textContent = `${rows.length} unchanged ${rows.length === 1 ? 'paragraph' : 'paragraphs'} - show`;
     button.addEventListener('click', () => button.replaceWith(...rows.flatMap(rowCells)));
     return button;
 }
 
 /**
- * Replaces the server's plain two cells with sentence rows and word marks. Like git, it keeps one
- * unchanged sentence around each change and folds longer unchanged runs behind a button.
+ * Replaces the server's plain two cells with paragraph rows and word marks. Like git, it keeps one
+ * unchanged paragraph around each change and folds longer unchanged runs behind a button.
  */
 function renderDiff(box: HTMLElement): void {
     const left = box.dataset.diffLeft ?? '';

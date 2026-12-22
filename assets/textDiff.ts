@@ -1,6 +1,6 @@
 /**
- * A side-by-side, git-style diff of two texts: sentences are aligned first (a description is several of
- * them), then a changed pair of sentences is compared word by word. Pure functions, no DOM.
+ * A side-by-side, git-style diff of two texts: paragraphs are aligned first (a description is several of
+ * them), then a changed pair of paragraphs is shown whole and compared word by word. Pure functions, no DOM.
  */
 
 export type Piece = {readonly text: string; readonly changed: boolean};
@@ -11,9 +11,9 @@ export type DiffRow =
 
 type Op<T> = {readonly kind: 'same' | 'del' | 'add'; readonly value: T};
 
-/** Splits after sentence punctuation and at line breaks, keeping each sentence's text intact. */
-export function sentences(text: string): string[] {
-    return text.split(/(?<=[.!?…])\s+|\n+/u).map(part => part.trim()).filter(part => part !== '');
+/** Splits at line breaks, keeping each paragraph's text intact. */
+export function paragraphs(text: string): string[] {
+    return text.split(/\n+/u).map(part => part.trim()).filter(part => part !== '');
 }
 
 /** Words and the spaces between them, so joining the tokens gives the text back. */
@@ -21,7 +21,7 @@ function words(text: string): string[] {
     return text.match(/\s+|[^\s]+/gu) ?? [];
 }
 
-/** Longest-common-subsequence edit script; inputs are a few sentences or one sentence's words. */
+/** Longest-common-subsequence edit script; inputs are a few paragraphs or one paragraph's words. */
 function lcs<T>(a: readonly T[], b: readonly T[]): Op<T>[] {
     const table: number[][] = Array.from({length: a.length + 1}, () => new Array<number>(b.length + 1).fill(0));
     for (let i = a.length - 1; i >= 0; i--) {
@@ -58,7 +58,7 @@ function lcs<T>(a: readonly T[], b: readonly T[]): Op<T>[] {
     return ops;
 }
 
-/** One side of a changed sentence pair, with the words the other side lacks marked. */
+/** One side of a changed paragraph pair, with the words the other side lacks marked. */
 function wordPieces(left: string, right: string): {left: Piece[]; right: Piece[]} {
     const result = {left: [] as Piece[], right: [] as Piece[]};
     for (const op of lcs(words(left), words(right))) {
@@ -110,7 +110,7 @@ export function diffRows(left: string, right: string): DiffRow[] {
         removed = [];
         added = [];
     };
-    for (const op of lcs(sentences(left), sentences(right))) {
+    for (const op of lcs(paragraphs(left), paragraphs(right))) {
         if (op.kind === 'same') {
             flush();
             rows.push({kind: 'same', text: op.value});
