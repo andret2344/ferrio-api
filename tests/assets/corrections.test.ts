@@ -1,0 +1,68 @@
+import {afterEach, describe, expect, it, vi} from 'vitest';
+
+vi.mock('bootstrap', () => ({Modal: {getOrCreateInstance: vi.fn(() => ({show: vi.fn(), hide: vi.fn()}))}}));
+vi.mock('../../assets/toast', () => ({showToast: vi.fn()}));
+
+function escape(value: string): string {
+    return value.replace(/&/g, '&amp;').replace(/'/g, '&#39;').replace(/</g, '&lt;');
+}
+
+/** One card with one side-by-side diff, as templates/admin/corrections/_card.html.twig renders it. */
+async function openCard(left: string, right: string): Promise<HTMLElement> {
+    document.body.innerHTML = `
+        <div data-corrections-page data-csrf-token='token'>
+            <article data-correction='1'>
+                <div class='corr-sbs' data-diff-left='${escape(left)}' data-diff-right='${escape(right)}' data-diff-heads='Now|Proposed'></div>
+            </article>
+        </div>`;
+    vi.resetModules();
+    const listen = vi.spyOn(document, 'addEventListener');
+    await import('../../assets/corrections');
+    const start = listen.mock.calls.find(([event]) => event === 'DOMContentLoaded')?.[1] as () => void;
+    listen.mockRestore();
+    start();
+    return document.querySelector<HTMLElement>('.corr-sbs')!;
+}
+
+function texts(box: HTMLElement, selector: string): string[] {
+    return Array.from(box.querySelectorAll(selector)).map(cell => cell.textContent ?? '');
+}
+
+afterEach(() => {
+    document.body.innerHTML = '';
+});
+
+describe('correction diff', () => {
+    it('shows a long paragraph with one changed word whole on both sides, the word marked', async () => {
+        const paragraph = (year: string) => `Pierwsze zdanie. Obchodzone od ${year} roku. Trzecie zdanie. Czwarte zdanie.`;
+
+        const box = await openCard(paragraph('1998'), paragraph('1988'));
+
+        expect(texts(box, '.corr-del')).toEqual([paragraph('1998')]);
+        expect(texts(box, '.corr-add')).toEqual([paragraph('1988')]);
+        expect(texts(box, '.corr-del del')).toEqual(['1998']);
+        expect(texts(box, '.corr-add ins')).toEqual(['1988']);
+    });
+
+    it('keeps one unchanged paragraph around a change and folds longer runs behind a button', async () => {
+        const left = ['A.', 'B.', 'C.', 'D.', 'E stare.'].join('\n');
+        const right = ['A.', 'B.', 'C.', 'D.', 'E nowe.'].join('\n');
+
+        const box = await openCard(left, right);
+
+        const fold = box.querySelector<HTMLButtonElement>('.corr-fold')!;
+        expect(fold.textContent).toBe('3 unchanged paragraphs - show');
+        expect(texts(box, '.corr-ctx:not(.corr-ctx-right)')).toEqual(['D.']);
+
+        fold.click();
+        expect(box.querySelector('.corr-fold')).toBeNull();
+        expect(texts(box, '.corr-ctx:not(.corr-ctx-right)')).toEqual(['A.', 'B.', 'C.', 'D.']);
+    });
+
+    it('shows a value that was empty as nothing against the whole new one', async () => {
+        const box = await openCard('', 'Nowy opis.');
+
+        expect(texts(box, '.corr-empty')).toEqual(['(nothing)']);
+        expect(texts(box, '.corr-add')).toEqual(['Nowy opis.']);
+    });
+});

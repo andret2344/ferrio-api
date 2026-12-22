@@ -78,6 +78,30 @@ class AdminCorrectionControllerTest extends WebTestCase
 		self::assertSame('1', trim($crawler->filter('a[href="/admin/corrections"] .sidebar-badge')->text()));
 	}
 
+	public function testASingleWaitingChangeGetsTheSameBulkBarAndCheckbox(): void
+	{
+		$this->file(['mature' => false]);
+
+		$crawler = $this->client->request('GET', '/admin/corrections');
+
+		foreach (['accept-all', 'accept-selected', 'reject-all', 'reject-selected'] as $action) {
+			self::assertCount(1, $crawler->filter(sprintf('[data-correction-bulk="%s"]', $action)), $action);
+		}
+		self::assertCount(1, $crawler->filter('[data-correction-select]'));
+		self::assertCount(1, $crawler->filter('[data-reject-reason]'), 'One reason field, in the bar');
+		self::assertSame('1 waiting · 0 selected', trim($crawler->filter('[data-correction-selection]')->text()));
+	}
+
+	public function testADeleteCardKeepsItsOwnButtonsWithoutTheBulkBar(): void
+	{
+		$this->file(['delete' => true]);
+
+		$crawler = $this->client->request('GET', '/admin/corrections');
+
+		self::assertCount(1, $crawler->filter('[data-correction-delete]'));
+		self::assertCount(0, $crawler->filter('[data-correction-bulk]'));
+	}
+
 	public function testFiltersByStatusAgentAndField(): void
 	{
 		$this->file(['mature' => false]);

@@ -5,8 +5,10 @@ namespace App\Tests\Controller\Agent;
 use App\Entity\AdminUser;
 use App\Entity\AgentAccount;
 use App\Entity\Category;
-use App\Entity\Country;
 use App\Entity\CategoryTranslation;
+use App\Entity\Country;
+use App\Entity\FixedHoliday;
+use App\Entity\FixedHolidayMetadata;
 use App\Entity\HolidayImportCandidate;
 use App\Entity\HolidayImportSubmission;
 use App\Entity\Language;
@@ -263,6 +265,66 @@ class AgentProposalDetailsTest extends WebTestCase
 		// The international one could be the agent's holiday, so it is not treated as a new one.
 		self::assertContains($this->submit($this->firstOfMarch('PL'))['verdict'], ['exists', 'conflict']);
 		self::assertSame([], $this->tiles());
+	}
+
+	public function testPastThreeOnlyTheAnsweredSameNameHolidaysStayOutAndEachHasItsFullCountryName(): void
+	{
+		// The Polish tile was declared different from the British holiday while that was the only one...
+		$this->submit($this->firstOfMarch('PL', 'distinct'));
+		// ...and the name was stored for three more countries since.
+		$this->storeFirstOfMarchFor(['DE' => 'Germany', 'FR' => 'France', 'IT' => 'Italy']);
+		$this->client->loginUser($this->entityManager->getRepository(AdminUser::class)->findOneBy([]));
+
+		$crawler = $this->client->request('GET', '/admin/import');
+
+		$tile = $crawler->filter('[data-import-tile]')->reduce(fn($node) => $node->attr('data-name') === self::STORED_GB);
+		$section = $tile->filter('.inbox-section')->first();
+		$visible = $section->filter('.inbox-elsewhere')->reduce(fn($node) => $node->closest('details') === null);
+		self::assertCount(1, $visible->filter('li'), 'Only the holiday an agent answered about stays out');
+		self::assertStringContainsString('GB · Great Britain', $visible->text());
+		self::assertStringContainsString('a different holiday', $visible->text());
+		$folded = $section->filter('details.inbox-elsewhere-more');
+		self::assertCount(1, $folded);
+		self::assertNull($folded->attr('open'), 'Folded by default');
+		self::assertStringContainsString('3 more of this name in other countries', $folded->filter('summary')->text());
+		self::assertCount(3, $folded->filter('li'));
+		foreach (['DE · Germany', 'FR · France', 'IT · Italy'] as $country) {
+			self::assertStringContainsString($country, $folded->text());
+		}
+		self::assertCount(4, $section->filter('[data-import-action="link"]'), 'Every one can still be linked');
+	}
+
+	public function testUpToThreeSameNameHolidaysAreListedOpen(): void
+	{
+		$this->storeFirstOfMarchFor(['DE' => 'Germany']);
+		$this->submit($this->firstOfMarch('PL'));
+		$this->client->loginUser($this->entityManager->getRepository(AdminUser::class)->findOneBy([]));
+
+		$crawler = $this->client->request('GET', '/admin/import');
+
+		$tile = $crawler->filter('[data-import-tile]')->reduce(fn($node) => $node->attr('data-name') === self::STORED_GB);
+		self::assertCount(0, $tile->filter('details.inbox-elsewhere-more'));
+		self::assertCount(2, $tile->filter('.inbox-elsewhere li'));
+		self::assertStringContainsString('DE · Germany', $tile->filter('.inbox-elsewhere')->text());
+	}
+
+	/**
+	 * Stores "Dzień Pierwszy Marca" once more for each country, on a day of its own.
+	 *
+	 * @param array<string, string> $countries code => name
+	 */
+	private function storeFirstOfMarchFor(array $countries): void
+	{
+		$polish = $this->entityManager->getRepository(Language::class)->find(Language::DEFAULT_CODE);
+		$day = 2;
+		foreach ($countries as $code => $name) {
+			$country = new Country($code, $name);
+			$metadata = new FixedHolidayMetadata(3, $day++, true, $country, [], false);
+			$this->entityManager->persist($country);
+			$this->entityManager->persist($metadata);
+			$this->entityManager->persist(new FixedHoliday($polish, $metadata, self::STORED_GB, null, null));
+		}
+		$this->entityManager->flush();
 	}
 
 	/**
