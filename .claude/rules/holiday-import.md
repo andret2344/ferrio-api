@@ -66,7 +66,8 @@ vertical separator, the tags. Keys: J/K move, A adds as fixed, R rejects, C chec
   than any the tile's submissions gave is a different holiday - not a match, not a close match - and is listed in
   "Same name in other countries" (`ImportTile::elsewhere`). That list also takes the `distinct_from` holidays
   of another country, so each is shown once, with an agent's answer about it under it (reason collapsed)
-  and "This is it", which links the tile to it and drops it from `distinct_from` (a different date then
+  and "This is it"; past three, only the answered ones stay visible and the rest fold into a `<details>`. Every
+  stored holiday on a tile reads "name · date · code · country name" (the `stored` macro). "This is it" links the tile to it and drops it from `distinct_from` (a different date then
   shows as a date conflict); the rest of `distinct_from` is "Declared different". A country missing on either side (an agent that
   gave none, an international holiday) rules nothing out; a link wins over the country. Computing it on read is what makes a
   tile vanish once its holiday exists, whichever page added it;
