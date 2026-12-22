@@ -18,7 +18,7 @@ async function openCard(left: string, right: string): Promise<HTMLElement> {
     vi.resetModules();
     const listen = vi.spyOn(document, 'addEventListener');
     await import('../../assets/corrections');
-    const start = listen.mock.calls.find(([event]) => event === 'DOMContentLoaded')?.[1] as () => void;
+    const start = [...listen.mock.calls].reverse().find(([event]) => event === 'DOMContentLoaded')?.[1] as () => void;
     listen.mockRestore();
     start();
     return document.querySelector<HTMLElement>('.corr-sbs')!;

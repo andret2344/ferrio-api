@@ -24,7 +24,7 @@ async function open(options: FixtureOptions = {}): Promise<void> {
     vi.resetModules();
     const listen = vi.spyOn(document, 'addEventListener');
     await import('../../assets/holidayDetail');
-    const start = listen.mock.calls.find(([event]) => event === 'DOMContentLoaded')?.[1] as (() => void) | undefined;
+    const start = [...listen.mock.calls].reverse().find(([event]) => event === 'DOMContentLoaded')?.[1] as (() => void) | undefined;
     listen.mockRestore();
     if (!start) {
         throw new Error('The page script registered no DOMContentLoaded listener');

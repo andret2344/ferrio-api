@@ -44,4 +44,7 @@ type. Each page renders a single `admin/components/reports_table.html.twig` (no 
 modal (suggestion modal for `*-suggestions`, error modal for `*-errors`). Per-type pending badges in the sidebar come
 from `AdminNavRuntime`'s `reportsByKind` (the `reported`-state count per `ReportKind`). The dashboard's Reports panel
 rows link to the corresponding per-type page. `admin_reports_moderate` / `admin_reports_delete` remain the shared
-POST endpoints driven by `assets/reports.ts`.
+POST endpoints driven by `assets/reports.ts`, which only starts `assets/reports/ReportsPage.ts`: `ReportsTable` (rows,
+summary counts, sorting; rows reorder only on a header click), `ReportRow` (a row's data attributes are its state and
+are updated after a decision or a ban), one `ModerationModal` per page with `ReporterCard` and a `SuggestionContent` or
+`ErrorContent`, and `DeleteConfirm`. Formatting without DOM is in `reports/format.ts`.
