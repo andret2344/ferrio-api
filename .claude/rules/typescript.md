@@ -34,7 +34,8 @@ Bootstrap styles must reach it.
 ## Tests
 
 Vitest with jsdom, `yarn test`; files in `tests/assets/*.test.ts`. A page test mounts the template's markup
-from a fixture (`tests/assets/holidayDetailFixture.ts` - keep it in step with the Twig template), mocks
+from a fixture (`tests/assets/holidayDetailFixture.ts`; `HolidayDetailFixtureContractTest` fails when one of its ids
+or `data-role`s is missing from the page the server renders), mocks
 `axios`, `bootstrap` and `toast`, and drives the page through DOM events. A script that registers a
 `DOMContentLoaded` listener is started by catching that listener (see `open()` in `holidayDetail.test.ts`):
 dispatching the event would also wake every copy imported by earlier tests. CI runs it as the `frontend` job,
