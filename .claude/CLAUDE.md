@@ -22,6 +22,9 @@ vendor/bin/phpunit tests/Controller/v2/CountryControllerV2Test.php
 # Run a single test method
 vendor/bin/phpunit --filter testGet tests/Controller/v2/CountryControllerV2Test.php
 
+# Frontend tests (Vitest + jsdom, tests/assets/)
+yarn test
+
 # Build frontend assets
 yarn build        # production
 yarn dev          # development
@@ -125,10 +128,15 @@ Breaking one of these is a bug, whatever the tests say:
 - Frontend uses Webpack Encore with TypeScript and Bootstrap 5 / MDB UI Kit. Icons: Bootstrap Icons, Unicons, Font
   Awesome 5.
 - TypeScript conventions (single quotes, template literals, braces, named functions, `dataset`, `readonly`
-  interface properties) are in `rules/typescript.md`.
-- CI runs on GitHub Actions (`.github/workflows/ci.yml`): PHPUnit on PHP 8.5, the contract-fixture and
+  interface properties, components with state and `render()`, Vitest) are in `rules/typescript.md`.
+- CI runs on GitHub Actions (`.github/workflows/ci.yml`): PHPUnit on PHP 8.5, Vitest (`frontend`), the contract-fixture and
   destructive-migration checks, and - on a push to `main` only - the image build (see `rules/deploy.md`).
 - Composer is at `C:\Tools\php85-ts\composer.bat` (not on PATH in bash).
+
+## Commits
+
+Commit finished, verified work on your own, without asking - one commit per topic, so the history reads and
+reverts piece by piece - and say afterwards what was committed. Never push.
 
 ## Where the rest lives
 
@@ -149,7 +157,7 @@ Rules in `.claude/rules/` load when their files are touched:
 - `agent-corrections.md` - agent corrections of stored holidays and Inbox → Corrections.
 - `deploy.md` - Docker deploy and what it requires of code.
 - `testing.md` - test base classes, fixtures, the SQLite test database.
-- `typescript.md` - TypeScript conventions for `assets/`.
+- `typescript.md` - TypeScript conventions for `assets/`, components, custom elements, Vitest.
 
 ## Keeping this file current
 
