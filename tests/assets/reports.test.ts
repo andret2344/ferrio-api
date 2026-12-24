@@ -223,6 +223,21 @@ describe('saving a decision', () => {
         expect(shown('moderateSuggestionModal')).toBe(false);
     });
 
+    it('tells the sidebar that the counts changed', async () => {
+        const changed = vi.fn();
+        document.addEventListener('ferrio:counts-changed', changed);
+        await open([{id: 1}]);
+        reportRow(1)!.click();
+        pickState('moderateSuggestionModal', 'DECLINED');
+        answer(200, {report_state: 'DECLINED', comment: null, holiday_id: null});
+
+        byId('suggestionSave').click();
+        await settle();
+
+        document.removeEventListener('ferrio:counts-changed', changed);
+        expect(changed).toHaveBeenCalledTimes(1);
+    });
+
     it('hides the pending pill once nothing is pending', async () => {
         await open([{id: 1}]);
         reportRow(1)!.click();

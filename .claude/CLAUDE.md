@@ -98,7 +98,7 @@ Breaking one of these is a bug, whatever the tests say:
   `AgentAccountManager` - every change to an agent account, with its history.
 - `CorrectionService` - every agent correction and its accept/reject; `HolidayRemover` - deleting a holiday.
 - `FirebaseUserLookup` - Firebase UID to name/e-mail/avatar; `BanService::getBanInfo` - who may report and vote.
-- `AdminNavRuntime` - sidebar badge counts.
+- `AdminNavRuntime::counts` - sidebar badge counts; `assets/sidebarCounts.ts` - refreshing them without a reload.
 - `PlainPunctuation` - the quotes, dashes and ellipsis of every name and description that comes from AI (generator,
   agent proposals and corrections); enforced in code, not in the prompts. What the admin types is left alone.
 

@@ -1,5 +1,6 @@
 import * as bootstrap from 'bootstrap';
 import {liftModal} from './modalStack';
+import {notifyCountsChanged} from './sidebarCounts';
 import {initUserIdCopy} from './userIdCopy';
 
 interface BootstrapModalEvent extends Event {
@@ -63,6 +64,7 @@ function announce(detail: UserUpdatedDetail): void {
         return;
     }
     document.dispatchEvent(new CustomEvent<UserUpdatedDetail>(USER_UPDATED_EVENT, {detail}));
+    notifyCountsChanged();
 }
 
 function setCount(modalEl: HTMLElement, role: string, value: number): void {

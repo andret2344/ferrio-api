@@ -25,7 +25,7 @@ The two user-facing pages live in different places on purpose: the read-only **U
 (`/admin/stats/users`, `AdminStatsController::users`, see above), while **Banned** (`/admin/bans`, route
 `admin_users_banned`, `AdminUserController::banned`) is a top-level drawer entry — the `ban` table (user, reason,
 report counts, ban date) with unban and, when the user still has reports, a "delete their reports" button. Its sidebar
-badge is `AdminNavRuntime`'s `bannedCount`. `AdminUserController` also owns every `/admin/api/users/*` write endpoint.
+badge is `AdminNavRuntime`'s `banned` count. `AdminUserController` also owns every `/admin/api/users/*` write endpoint.
 
 Bans are **permanent**: `Ban` stores `user_id` (unique), `reason`, `datetime`; unbanning deletes the row and re-banning
 overwrites the reason (`Ban::update`). `BanService::getBanInfo` is what blocks banned users from reporting

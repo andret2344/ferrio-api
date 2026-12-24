@@ -1,4 +1,5 @@
 import * as bootstrap from 'bootstrap';
+import {notifyCountsChanged} from './sidebarCounts';
 import {showToast} from './toast';
 
 /**
@@ -25,6 +26,7 @@ async function postJson(url: string, token: string, body: Record<string, unknown
     if (!response.ok) {
         throw new Error(payload.error || `HTTP ${response.status}`);
     }
+    notifyCountsChanged();
     return payload;
 }
 

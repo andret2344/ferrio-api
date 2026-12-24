@@ -251,13 +251,34 @@ class HolidayImportService
 		if ($ids === []) {
 			return 0;
 		}
-		$pending = 0;
-		foreach ($this->evaluateAll($this->entityManager->getRepository(HolidayImportCandidate::class)->findBy(['id' => $ids])) as $tile) {
-			if ($tile->status !== ImportCandidateStatus::RESOLVED) {
-				$pending++;
-			}
+		return $this->entityManager->getRepository(HolidayImportCandidate::class)->findBy(['id' => $ids])
+			|> $this->open(...)
+			|> count(...);
+	}
+
+	/**
+	 * How many tiles still need a decision: the length of `tiles()`, without loading their submissions.
+	 */
+	public function openCount(): int
+	{
+		return $this->entityManager->getRepository(HolidayImportCandidate::class)->findAll()
+			|> $this->open(...)
+			|> count(...);
+	}
+
+	/**
+	 * @param HolidayImportCandidate[] $candidates
+	 * @return list<ImportTile> those of the tiles that still need a decision
+	 */
+	private function open(array $candidates): array
+	{
+		if ($candidates === []) {
+			return [];
 		}
-		return $pending;
+		return array_filter(
+			$this->evaluateAll($candidates),
+			fn(ImportTile $tile) => $tile->status !== ImportCandidateStatus::RESOLVED
+		) |> array_values(...);
 	}
 
 	/**
@@ -331,11 +352,9 @@ class HolidayImportService
 	 */
 	public function tiles(): array
 	{
-		$tiles = array_filter(
-			$this->evaluateAll($this->entityManager->getRepository(HolidayImportCandidate::class)->findAll()),
-			fn(ImportTile $tile) => $tile->status !== ImportCandidateStatus::RESOLVED
-		) |> array_values(...);
-		$tiles = $this->withSubmissions($tiles);
+		$tiles = $this->entityManager->getRepository(HolidayImportCandidate::class)->findAll()
+			|> $this->open(...)
+			|> $this->withSubmissions(...);
 		usort($tiles, function (ImportTile $left, ImportTile $right): int {
 			$leftDate = $left->candidate->primaryDate() ?? ['month' => 13, 'day' => 32];
 			$rightDate = $right->candidate->primaryDate() ?? ['month' => 13, 'day' => 32];

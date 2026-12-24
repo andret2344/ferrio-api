@@ -11,6 +11,8 @@ paths:
   - "assets/reports.ts"
   - "assets/languages.ts"
   - "assets/sidebar.ts"
+  - "assets/sidebarCounts.ts"
+  - "src/Controller/Admin/AdminNavController.php"
 ---
 
 ## Admin UI
@@ -30,6 +32,12 @@ how it is doing), **People** (Agents, Banned users - who has access). A group ho
 open (`assets/sidebar.ts`), so every admin route must be in exactly one of the template's `*Active` lists - a new page that is in none opens with its group
 collapsed. Holiday detail and new pages count as Fixed or Floating by their `kind`.
 
+Sidebar counts are live: `GET /admin/api/nav-counts` answers all of them and `assets/sidebarCounts.ts`, the only code that
+writes them, asks on load, on return to the tab and on `notifyCountsChanged()`. A script that changes data without a
+reload calls that after success and never counts itself. A new count is a key in `AdminNavRuntime::counts()` plus the
+`badge` and `title` macros in the sidebar template. `new_holidays` comes only from the endpoint (hidden until then):
+it matches every tile against every stored name, too slow for each render.
+
 Moments are shown in the admin's time zone, not the server's UTC: render them with Twig's
 `local_time(at, 'datetime'|'date'|'relative', title_prefix, class)` (`LocalTimeExtension`), which emits a
 `<local-time datetime format title-prefix>` custom element (`assets/localTime.ts`) that renders itself, also in
@@ -42,7 +50,7 @@ type at `/admin/reports/{type}` where `type` ∈ `fixed-suggestions | floating-s
 floating-errors` (route `admin_reports`). `/admin/reports` (route `admin_reports_index`) 302-redirects to the first
 type. Each page renders a single `admin/components/reports_table.html.twig` (no tabs) plus the matching moderation
 modal (suggestion modal for `*-suggestions`, error modal for `*-errors`). Per-type pending badges in the sidebar come
-from `AdminNavRuntime`'s `reportsByKind` (the `reported`-state count per `ReportKind`). The dashboard's Reports panel
+from `AdminNavRuntime::counts()` (the `reported`-state count per `ReportKind`). The dashboard's Reports panel
 rows link to the corresponding per-type page. `admin_reports_moderate` / `admin_reports_delete` remain the shared
 POST endpoints driven by `assets/reports.ts`, which only starts `assets/reports/ReportsPage.ts`: `ReportsTable` (rows,
 summary counts, sorting; rows reorder only on a header click), `ReportRow` (a row's data attributes are its state and

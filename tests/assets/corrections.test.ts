@@ -66,3 +66,24 @@ describe('correction diff', () => {
         expect(texts(box, '.corr-add')).toEqual(['Nowy opis.']);
     });
 });
+
+describe('a decision', () => {
+    it('swaps the card in and tells the sidebar that the counts changed', async () => {
+        const changed = vi.fn();
+        document.addEventListener('ferrio:counts-changed', changed);
+        vi.stubGlobal('fetch', vi.fn(async () => ({
+            ok: true,
+            json: async () => ({html: `<article data-correction='1' class='decided'></article>`, errors: []}),
+        })));
+        await openCard('a', 'b');
+        const card = document.querySelector<HTMLElement>('[data-correction]')!;
+        card.insertAdjacentHTML('beforeend', `<button data-correction-accept='4'>Accept</button>`);
+        card.querySelector('button')!.click();
+
+        await vi.waitFor(() => expect(document.querySelector('.decided')).not.toBeNull());
+
+        expect(changed).toHaveBeenCalledTimes(1);
+        document.removeEventListener('ferrio:counts-changed', changed);
+        vi.unstubAllGlobals();
+    });
+});

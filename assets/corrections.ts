@@ -1,5 +1,6 @@
 import * as bootstrap from 'bootstrap';
 import {DiffRow, diffRows, Piece} from './textDiff';
+import {notifyCountsChanged} from './sidebarCounts';
 import {showToast} from './toast';
 
 /**
@@ -233,6 +234,7 @@ class CorrectionsPage {
             const fresh = holder.firstElementChild as HTMLElement;
             card.replaceWith(fresh);
             this.attach(fresh);
+            notifyCountsChanged();
             (payload.errors ?? []).forEach(error => showToast('danger', error));
         } catch (error) {
             showToast('danger', `Could not save the decision: ${(error as Error).message}`);

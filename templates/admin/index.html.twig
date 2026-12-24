@@ -36,13 +36,13 @@
 					</div>
 				</a>
 				<a href='{{ path('admin_reports_index') }}'
-				   class='dashboard-stat no-a {{ nav.reportsPending > 0 ? 'dashboard-stat-warning' : '' }}'>
+				   class='dashboard-stat no-a {{ nav.reports_pending > 0 ? 'dashboard-stat-warning' : '' }}'>
 					<div class='dashboard-stat-icon'><i class='bi bi-flag'></i></div>
 					<div class='dashboard-stat-body'>
 						<div class='dashboard-stat-label'>Pending reports</div>
-						<div class='dashboard-stat-value'>{{ nav.reportsPending | number_format(0, '.', ' ') }}</div>
+						<div class='dashboard-stat-value'>{{ nav.reports_pending | number_format(0, '.', ' ') }}</div>
 					</div>
-					{% if nav.reportsPending > 0 %}
+					{% if nav.reports_pending > 0 %}
 						<span class='dashboard-stat-pulse' aria-hidden='true'></span>
 					{% endif %}
 				</a>

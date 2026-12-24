@@ -66,4 +66,4 @@ breaks: the admin needs the context to judge the change. Never split the diff in
 changed paragraph to the words around the change; the word marks inside it are what points at the change.
 Every card with a pending change has the Accept/Reject all/selected bar and a checkbox per change, even with
 a single one (the delete card keeps its own buttons). The sidebar badge is `AdminNavRuntime`'s
-`correctionsWaiting`; the holiday page shows an alert while a correction of it waits.
+`corrections` count; the holiday page shows an alert while a correction of it waits.

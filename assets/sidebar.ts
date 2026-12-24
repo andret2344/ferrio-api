@@ -1,3 +1,5 @@
+import {SidebarCounts} from './sidebarCounts';
+
 const STORAGE_KEY = 'adminSidebarCollapsed';
 const GROUP_STORAGE_PREFIX = 'adminSidebarGroup:';
 
@@ -46,8 +48,16 @@ function initGroups(): void {
     });
 }
 
+function initCounts(): void {
+    const sidebar = document.querySelector<HTMLElement>('[data-counts-url]');
+    if (sidebar) {
+        new SidebarCounts(sidebar, sidebar.dataset.countsUrl ?? '');
+    }
+}
+
 function init(): void {
     initGroups();
+    initCounts();
     const toggle = document.querySelector<HTMLButtonElement>('[data-sidebar-toggle]');
     if (!toggle) {
         return;

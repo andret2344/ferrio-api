@@ -1,4 +1,5 @@
 import {initUserIdCopy} from '../userIdCopy';
+import {notifyCountsChanged} from '../sidebarCounts';
 import {USER_UPDATED_EVENT, UserUpdatedDetail} from '../users';
 import {DeleteConfirm} from './DeleteConfirm';
 import {ModerationModal} from './ModerationModal';
@@ -21,8 +22,14 @@ export class ReportsPage {
         const confirm = new DeleteConfirm();
         const callbacks = {
             confirm,
-            onSaved: (row: ReportRow, decision: Decision) => this.table.applyDecision(row, decision),
-            onDeleted: (row: ReportRow) => this.table.remove(row),
+            onSaved: (row: ReportRow, decision: Decision) => {
+                this.table.applyDecision(row, decision);
+                notifyCountsChanged();
+            },
+            onDeleted: (row: ReportRow) => {
+                this.table.remove(row);
+                notifyCountsChanged();
+            },
         };
         const suggestionEl = document.getElementById('moderateSuggestionModal');
         if (suggestionEl) {
