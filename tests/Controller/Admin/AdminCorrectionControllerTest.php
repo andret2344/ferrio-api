@@ -76,6 +76,7 @@ class AdminCorrectionControllerTest extends WebTestCase
 		self::assertStringContainsString('Pi Day!', $crawler->filter('[data-correction]')->html());
 		self::assertCount(1, $crawler->filter('[data-correction-bulk="accept-all"]'));
 		self::assertSame('1', trim($crawler->filter('a[href="/admin/corrections"] .sidebar-badge')->text()));
+		self::assertCount(1, $crawler->filter('[data-sidebar-group="inbox"] [data-nav-warning]:not([hidden])'), 'The folded Inbox shows it too');
 	}
 
 	public function testASingleWaitingChangeGetsTheSameBulkBarAndCheckbox(): void

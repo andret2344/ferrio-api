@@ -86,6 +86,13 @@ class AdminNavControllerTest extends WebTestCase
 		self::assertSame(sprintf('Fixed (%d)', $counts['fixed']), $sidebar->filter('[data-nav-title="Fixed"]')->attr('title'));
 		$warnings = $sidebar->filter('[data-nav-warning]')->each(fn(Crawler $icon) => explode(' ', (string)$icon->attr('data-nav-warning')));
 		self::assertSame([], array_diff(array_merge(...$warnings), array_keys($counts)));
+		$inbox = $sidebar->filter('[data-nav-warning]')->first()->closest('.sidebar-group');
+		self::assertNotNull($inbox);
+		self::assertEqualsCanonicalizing(
+			$inbox->filter('[data-nav-count]')->each(fn(Crawler $badge) => (string)$badge->attr('data-nav-count')),
+			$warnings[0],
+			'The Inbox warning stands for every count in its group'
+		);
 		self::assertCount(1, $sidebar->filter('[data-nav-count="new_holidays"][hidden]'), 'Unknown until the script asks');
 	}
 

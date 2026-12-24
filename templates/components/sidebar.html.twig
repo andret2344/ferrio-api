@@ -110,8 +110,8 @@
 			        title='Inbox'>
 				<i class='bi bi-inbox'></i>
 				<span class='sidebar-label'>Inbox</span>
-				<i class='bi bi-exclamation-triangle sidebar-warning' title='Pending reports'
-				   data-nav-warning='fixed_suggestion floating_suggestion fixed_error floating_error'{{ nav.reports_pending > 0 ? '' : ' hidden' }}></i>
+				<i class='bi bi-exclamation-triangle sidebar-warning' title='Something waits for a decision'
+				   data-nav-warning='new_holidays corrections fixed_suggestion floating_suggestion fixed_error floating_error'{{ nav.reports_pending + counts.corrections > 0 ? '' : ' hidden' }}></i>
 				<i class='bi bi-chevron-down sidebar-chevron'></i>
 			</button>
 			{# The count comes from the script only: counting the open tiles means matching each against
