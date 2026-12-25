@@ -78,6 +78,8 @@ class HolidayControllerV3Test extends WebTestCase
 			$this->assertArrayHasKey('ai_generated', $holiday);
 			$this->assertArrayHasKey('categories', $holiday);
 			$this->assertIsArray($holiday['categories']);
+			$this->assertArrayHasKey('tags', $holiday);
+			$this->assertSame($holiday['categories'], $holiday['tags']);
 			// No 'script' key in v3
 			$this->assertArrayNotHasKey('script', $holiday);
 		}

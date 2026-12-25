@@ -20,5 +20,7 @@ Single endpoint: `GET /v3/holidays` with query parameters:
   true alongside the rest; otherwise mature ones are filtered out
 
 The v3 merges fixed and floating holidays into a unified flat list sorted by date. Each item has a prefixed `id` (
-`fixed-*` or `floating-*`) and includes a `categories` array of tag names translated into the requested `lang` (falling
-back to the tag slug when no translation exists). Categories are bulk-loaded once per side via DQL to avoid N+1.
+`fixed-*` or `floating-*`) and includes a `tags` array of tag names translated into the requested `lang` (falling
+back to the tag slug when no translation exists). `categories` is a deprecated copy of `tags`: it stays in v3 for good
+(the frozen contract requires it, the Discord bot reads it) and new clients read `tags`. Tags are bulk-loaded
+once per side via DQL to avoid N+1.

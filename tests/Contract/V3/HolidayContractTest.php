@@ -16,10 +16,11 @@ use PHPUnit\Framework\Attributes\DataProvider;
  * Contract for the public v3 holidays list: GET /v3/holidays?lang={code}.
  *
  * gen01 is the pre-AI client — the flat-item shape before holiday content was AI-labelled.
- * gen02 is the AI-era client, which additionally relies on the {@code ai_generated} flag. Both
+ * gen02 is the AI-era client, which additionally relies on the {@code ai_generated} flag.
+ * gen03 is the client that reads {@code tags}, the current name of the deprecated {@code categories}. All
  * are replayed against the current response: gen01 stays valid because schemas omit
  * {@code additionalProperties: false} (the added field is invisible to the old generation), while
- * gen02 requires it. A removed/renamed/retyped field breaks whichever generation declared it.
+ * gen02 and gen03 require theirs. A removed/renamed/retyped field breaks whichever generation declared it.
  */
 class HolidayContractTest extends ContractTestCase
 {
@@ -58,6 +59,7 @@ class HolidayContractTest extends ContractTestCase
 	{
 		yield 'gen01 - pre-AI client' => ['gen01_baseline'];
 		yield 'gen02 - AI-labelled client' => ['gen02_ai'];
+		yield 'gen03 - tags client' => ['gen03_tags'];
 	}
 
 	/**

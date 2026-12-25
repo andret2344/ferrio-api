@@ -55,7 +55,7 @@ readonly class HolidayServiceV3
 	private function getFixedHolidays(string $language, ?int $day = null, ?int $month = null, ?string $country = null, bool $includeMatureContent = false): array
 	{
 		$holidays = $this->fixedHolidayRepository->findAllByLanguage($language, matureContent: $includeMatureContent, day: $day, month: $month, country: $country);
-		$categoriesByMetadata = $this->fixedMetadataRepository->findCategoryNames(
+		$tagsByMetadata = $this->fixedMetadataRepository->findCategoryNames(
 			array_column($holidays, 'id'),
 			$language,
 		);
@@ -71,7 +71,9 @@ readonly class HolidayServiceV3
 			'url' => $h['url'],
 			'mature_content' => $h['matureContent'],
 			'ai_generated' => $h['aiGenerated'],
-			'categories' => $categoriesByMetadata[$h['id']] ?? [],
+			'tags' => $tagsByMetadata[$h['id']] ?? [],
+			// Deprecated alias of `tags`; v3 clients still read it.
+			'categories' => $tagsByMetadata[$h['id']] ?? [],
 		], $holidays);
 	}
 
@@ -79,7 +81,7 @@ readonly class HolidayServiceV3
 	{
 		$holidays = $this->floatingHolidayRepository->findAllByLanguage($language, $country);
 
-		$categoriesByMetadata = $this->floatingMetadataRepository->findCategoryNames(
+		$tagsByMetadata = $this->floatingMetadataRepository->findCategoryNames(
 			array_map(fn(FloatingHoliday $h) => $h->metadata->id, $holidays),
 			$language,
 		);
@@ -118,7 +120,9 @@ readonly class HolidayServiceV3
 				'url' => $holiday->url,
 				'mature_content' => $metadata->matureContent,
 				'ai_generated' => $holiday->aiGenerated,
-				'categories' => $categoriesByMetadata[$metadata->id] ?? [],
+				'tags' => $tagsByMetadata[$metadata->id] ?? [],
+				// Deprecated alias of `tags`; v3 clients still read it.
+				'categories' => $tagsByMetadata[$metadata->id] ?? [],
 			];
 		}
 
