@@ -9,12 +9,14 @@ use App\Entity\FixedHolidayMetadata;
 use App\Entity\FloatingHoliday;
 use App\Entity\FloatingHolidayMetadata;
 use App\Enum\Algorithm;
+use App\Service\Import\HolidayImportService;
 use App\Tests\Fixture\AdminUserFixture;
 use App\Tests\Fixture\CountryFixture;
 use App\Tests\Fixture\FixedHolidayFixture;
 use App\Tests\Fixture\FixedHolidayMetadataFixture;
 use App\Tests\Fixture\FloatingHolidayFixture;
 use App\Tests\Fixture\PolishHolidayFixture;
+use App\Tests\Trait\ImportTileTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use Liip\TestFixturesBundle\Services\DatabaseToolCollection;
 use Liip\TestFixturesBundle\Services\DatabaseTools\AbstractDatabaseTool;
@@ -29,6 +31,8 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
  */
 class AdminHolidayApiTest extends WebTestCase
 {
+	use ImportTileTrait;
+
 	private KernelBrowser $client;
 	private EntityManagerInterface $entityManager;
 	private AbstractDatabaseTool $databaseTool;
@@ -183,6 +187,20 @@ class AdminHolidayApiTest extends WebTestCase
 		self::assertCount(1, $metadata->categories);
 		self::assertSame('Nowa nazwa', $this->row(FixedHoliday::class, $this->fixedId, 'pl')->name);
 		self::assertNull($this->row(FixedHoliday::class, $this->fixedId, 'en'));
+	}
+
+	public function testRenamingDoesNotReopenAnOldProposal(): void
+	{
+		$name = $this->row(FixedHoliday::class, $this->fixedId, 'pl')->name;
+		self::createTile($this->entityManager, $name, 1, 3);
+
+		$this->send('/admin/api/holiday/fixed/' . $this->fixedId, [
+			'source' => ['name' => 'Święto Zupełnie Inaczej Nazwane'],
+			'metadata' => ['day' => 1, 'month' => 3],
+		]);
+
+		$this->assertResponseIsSuccessful();
+		self::assertSame(0, static::getContainer()->get(HolidayImportService::class)->openCount());
 	}
 
 	public function testSaveWithNoTagsClearsThem(): void

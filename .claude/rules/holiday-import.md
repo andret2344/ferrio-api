@@ -71,6 +71,9 @@ vertical separator, the tags. Keys: J/K move, A adds as fixed, R rejects, C chec
   shows as a date conflict); the rest of `distinct_from` is "Declared different". A country missing on either side (an agent that
   gave none, an international holiday) rules nothing out; a link wins over the country. Computing it on read is what makes a
   tile vanish once its holiday exists, whichever page added it;
+  the price is that a rename would bring it back, so `HolidayImportService::keepSettled` links the tiles a holiday
+  settles before its Polish name or country changes (the detail page's save, an accepted correction) - call it from
+  any new code that changes either. Deleting a holiday does bring its tiles back: nothing says which one replaces it;
   "Add" (`[+ Fixed | + Floating]`) opens `admin_holiday_new?tile=ID`, which takes `HolidayImportService::prefill`:
   the name, the date (fixed only), the country agents gave most often, every tag, the English name agents
   gave most, and the URL the web check found - else an agent's URL, marked "not
