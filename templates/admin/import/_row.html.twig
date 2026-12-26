@@ -16,11 +16,11 @@
 		{% if tile.conflicts is not empty %}<i class='bi bi-signpost-split inbox-icon-conflict' title='Country conflict - an agent decided'></i>{% endif %}
 		{% if tile.notes is not empty %}<i class='bi bi-sticky inbox-icon-note' title='Notes from agents'></i>{% endif %}
 		{% if tile.verification %}<i class='bi bi-patch-check inbox-icon-checked' title='Checked on the web'></i>{% endif %}
-		{% if tile.fromAgent %}
-			<i class='bi bi-robot' title='From an agent'></i>
+		{% for entry in tile.llms %}
+			<i class='bi {{ entry.llm.icon }}' title='From {{ entry.names|join(', ') }} ({{ entry.llm.label }})'></i>
 		{% else %}
 			<i class='bi bi-person' title='From an admin'></i>
-		{% endif %}
+		{% endfor %}
 	</span>
 	<span class='inbox-row-meta'>
 		{% if primary %}

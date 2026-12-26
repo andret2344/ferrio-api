@@ -31,7 +31,7 @@
 {% endmacro %}
 {% macro verdict(conflict) %}
 	{%- set decided -%}
-		<span class='import-contributor import-contributor-agent'><i class='bi bi-robot'></i>{{ conflict.by }}</span>
+		{% if conflict.agent %}{{ include('admin/_agent_icon.html.twig', {agent: conflict.agent}, with_context = false) }}{% endif %}
 		decided:
 		{% if conflict.resolution == 'distinct' %}<strong>a different holiday</strong>{% else %}<strong>the same holiday</strong>{% endif %}
 	{%- endset -%}
@@ -63,10 +63,13 @@
 		{% if tile.nameEn %}<span class='import-muted inbox-name-en' title='The English name agents gave'>en &middot; {{ tile.nameEn }}</span>{% endif %}
 		<span class='import-status import-status-{{ status }}'>{{ tile.status.label }}</span>
 		{% for contributor in tile.contributors %}
-			<span class='import-contributor import-contributor-{{ contributor.kind }}'
-			      title='{{ contributor.kind == 'agent' ? 'Proposed by the agent' : 'Added by' }} {{ contributor.name }}{{ contributor.count > 1 ? ', ' ~ contributor.count ~ ' times' : '' }}'>
-				<i class='bi {{ contributor.kind == 'agent' ? 'bi-robot' : 'bi-person' }}'></i>{{ contributor.name }}
-			</span>
+			{% if contributor.agent %}
+				{{ include('admin/_agent_icon.html.twig', {agent: contributor.agent, count: contributor.count}, with_context = false) }}
+			{% else %}
+				<span class='import-contributor' title='Added by {{ contributor.name }}{{ contributor.count > 1 ? ', ' ~ contributor.count ~ ' times' : '' }}'>
+					<i class='bi bi-person'></i>{{ contributor.name }}
+				</span>
+			{% endif %}
 		{% endfor %}
 	</header>
 
@@ -178,7 +181,7 @@
 			<h3 class='inbox-section-title'><i class='bi bi-sticky'></i>Notes from agents</h3>
 			{% for note in tile.notes %}
 				<div class='inbox-note'>
-					<span class='import-contributor import-contributor-agent'><i class='bi bi-robot'></i>{{ note.by }}</span>
+					{% if note.agent %}{{ include('admin/_agent_icon.html.twig', {agent: note.agent}, with_context = false) }}{% endif %}
 					{{ note.text }}
 				</div>
 			{% endfor %}

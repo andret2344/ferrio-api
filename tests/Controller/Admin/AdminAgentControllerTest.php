@@ -6,6 +6,7 @@ use App\Entity\AdminUser;
 use App\Entity\AgentAccount;
 use App\Entity\AgentAccountEvent;
 use App\Enum\AgentAccountAction;
+use App\Enum\AgentLlm;
 use App\Security\AgentToken;
 use App\Tests\Fixture\AdminUserFixture;
 use Doctrine\ORM\EntityManagerInterface;
@@ -53,7 +54,7 @@ class AdminAgentControllerTest extends WebTestCase
 
 	public function testPageListsAgentsAndHistory(): void
 	{
-		$this->postJson('/admin/agents/create', ['name' => 'dot', 'password' => self::PASSWORD]);
+		$this->postJson('/admin/agents/create', ['name' => 'dot', 'llm' => 'claude', 'password' => self::PASSWORD]);
 
 		$crawler = $this->client->request('GET', '/admin/agents');
 
@@ -64,11 +65,11 @@ class AdminAgentControllerTest extends WebTestCase
 
 	public function testCreateNeedsThePasswordAndShowsTheTokenOnceWithoutCaching(): void
 	{
-		$this->postJson('/admin/agents/create', ['name' => 'dot', 'password' => 'wrong']);
+		$this->postJson('/admin/agents/create', ['name' => 'dot', 'llm' => 'claude', 'password' => 'wrong']);
 		self::assertResponseStatusCodeSame(403);
 		self::assertNull($this->agent('dot'));
 
-		$this->postJson('/admin/agents/create', ['name' => 'dot', 'submissions' => '5', 'pending' => '', 'password' => self::PASSWORD]);
+		$this->postJson('/admin/agents/create', ['name' => 'dot', 'llm' => 'claude', 'submissions' => '5', 'pending' => '', 'password' => self::PASSWORD]);
 
 		self::assertResponseStatusCodeSame(201);
 		self::assertStringContainsString('no-store', (string)$this->client->getResponse()->headers->get('Cache-Control'));
@@ -84,7 +85,7 @@ class AdminAgentControllerTest extends WebTestCase
 
 	public function testRotateReplacesTheTokenAndIsRecorded(): void
 	{
-		$this->postJson('/admin/agents/create', ['name' => 'dot', 'password' => self::PASSWORD]);
+		$this->postJson('/admin/agents/create', ['name' => 'dot', 'llm' => 'claude', 'password' => self::PASSWORD]);
 		$old = $this->json()['token'];
 		$id = $this->agent('dot')->id;
 
@@ -101,10 +102,10 @@ class AdminAgentControllerTest extends WebTestCase
 	public function testFiveWrongPasswordsSignTheAdminOut(): void
 	{
 		for ($attempt = 1; $attempt < 5; $attempt++) {
-			$this->postJson('/admin/agents/create', ['name' => 'dot', 'password' => 'wrong']);
+			$this->postJson('/admin/agents/create', ['name' => 'dot', 'llm' => 'claude', 'password' => 'wrong']);
 			self::assertResponseStatusCodeSame(403);
 		}
-		$this->postJson('/admin/agents/create', ['name' => 'dot', 'password' => 'wrong']);
+		$this->postJson('/admin/agents/create', ['name' => 'dot', 'llm' => 'claude', 'password' => 'wrong']);
 
 		self::assertResponseStatusCodeSame(401);
 		self::assertTrue($this->json()['signed_out']);
@@ -114,7 +115,7 @@ class AdminAgentControllerTest extends WebTestCase
 
 	public function testDisableEnableAndLimitsNeedNoPasswordAndAreRecorded(): void
 	{
-		$this->postJson('/admin/agents/create', ['name' => 'dot', 'password' => self::PASSWORD]);
+		$this->postJson('/admin/agents/create', ['name' => 'dot', 'llm' => 'claude', 'password' => self::PASSWORD]);
 		$id = $this->agent('dot')->id;
 
 		$this->postJson('/admin/agents/' . $id . '/disable', []);
@@ -135,10 +136,40 @@ class AdminAgentControllerTest extends WebTestCase
 		self::assertSame([AgentAccountAction::LIMITS, AgentAccountAction::ENABLED, AgentAccountAction::DISABLED, AgentAccountAction::CREATED], $actions);
 	}
 
+	public function testCreateNeedsAnLlmChosen(): void
+	{
+		foreach ([[], ['llm' => ''], ['llm' => 'hal9000']] as $llm) {
+			$this->postJson('/admin/agents/create', ['name' => 'dot', 'password' => self::PASSWORD, ...$llm]);
+			self::assertResponseStatusCodeSame(422);
+			self::assertNull($this->agent('dot'));
+		}
+	}
+
+	public function testLlmCanBeChangedIsRecordedOnceAndPicksTheIcon(): void
+	{
+		$this->postJson('/admin/agents/create', ['name' => 'dot', 'llm' => 'claude', 'password' => self::PASSWORD]);
+		$id = $this->agent('dot')->id;
+
+		$this->postJson('/admin/agents/' . $id . '/llm', ['llm' => 'gemini']);
+		self::assertResponseIsSuccessful();
+		$this->postJson('/admin/agents/' . $id . '/llm', ['llm' => 'gemini']);
+		$this->postJson('/admin/agents/' . $id . '/llm', ['llm' => 'hal9000']);
+		self::assertResponseStatusCodeSame(422);
+
+		$this->entityManager->clear();
+		self::assertSame(AgentLlm::GEMINI, $this->agent('dot')->llm);
+		$actions = array_map(fn(AgentAccountEvent $event) => $event->action, $this->events());
+		self::assertSame([AgentAccountAction::LLM, AgentAccountAction::CREATED], $actions);
+		$crawler = $this->client->request('GET', '/admin/agents');
+		self::assertSame('dot (Gemini)', $crawler->filter('[data-agent-row] .bi-stars')->attr('title'));
+		$history = preg_replace('/\s+/', ' ', $crawler->filter('.agents-history-list')->text());
+		self::assertStringContainsString('admin changed the LLM of dot (Gemini)', $history);
+	}
+
 	public function testActionsNeedTheCsrfToken(): void
 	{
 		$this->client->request('POST', '/admin/agents/create', [], [], ['CONTENT_TYPE' => 'application/json'],
-			(string)json_encode(['name' => 'dot', 'password' => self::PASSWORD, '_token' => 'forged']));
+			(string)json_encode(['name' => 'dot', 'llm' => 'claude', 'password' => self::PASSWORD, '_token' => 'forged']));
 
 		self::assertResponseStatusCodeSame(400);
 		self::assertNull($this->agent('dot'));
@@ -146,7 +177,7 @@ class AdminAgentControllerTest extends WebTestCase
 
 	public function testStatsPageRenders(): void
 	{
-		$this->postJson('/admin/agents/create', ['name' => 'dot', 'password' => self::PASSWORD]);
+		$this->postJson('/admin/agents/create', ['name' => 'dot', 'llm' => 'claude', 'password' => self::PASSWORD]);
 
 		$crawler = $this->client->request('GET', '/admin/stats/agents?days=0&agent=dot');
 

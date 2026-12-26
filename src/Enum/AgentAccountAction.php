@@ -17,6 +17,8 @@ enum AgentAccountAction: string
 
 	case LIMITS = 'limits';
 
+	case LLM = 'llm';
+
 	public function label(): string
 	{
 		return match ($this) {
@@ -25,6 +27,7 @@ enum AgentAccountAction: string
 			self::DISABLED => 'disabled',
 			self::ENABLED => 'enabled',
 			self::LIMITS => 'changed the limits of',
+			self::LLM => 'changed the LLM of',
 		};
 	}
 }

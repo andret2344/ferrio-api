@@ -34,7 +34,7 @@ class AgentAccountEvent
 	#[ORM\Column(length: 180, nullable: true)]
 	private(set) ?string $actor;
 
-	/** For LIMITS: the limits after the change, null meaning the default. */
+	/** The limits (null meaning the default) after CREATED and LIMITS, the `llm` after CREATED and LLM. */
 	#[ORM\Column(type: 'json', nullable: true)]
 	private(set) ?array $details;
 
@@ -42,7 +42,7 @@ class AgentAccountEvent
 	private(set) DateTimeImmutable $createdAt;
 
 	/**
-	 * @param array<string, int|null>|null $details
+	 * @param array<string, int|string|null>|null $details
 	 */
 	public function __construct(AgentAccount $agent, AgentAccountAction $action, ?string $actor, ?array $details, DateTimeImmutable $createdAt)
 	{

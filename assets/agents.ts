@@ -38,7 +38,7 @@ function modal(id: string): {element: HTMLElement; instance: bootstrap.Modal} {
 
 function fieldValue(form: HTMLFormElement, name: string): string {
     const field = form.elements.namedItem(name);
-    if (field instanceof HTMLInputElement) {
+    if (field instanceof HTMLInputElement || field instanceof HTMLSelectElement) {
         return field.value.trim();
     }
     return '';
@@ -46,7 +46,7 @@ function fieldValue(form: HTMLFormElement, name: string): string {
 
 function setField(form: HTMLFormElement, name: string, value: string): void {
     const field = form.elements.namedItem(name);
-    if (field instanceof HTMLInputElement) {
+    if (field instanceof HTMLInputElement || field instanceof HTMLSelectElement) {
         field.value = value;
     }
 }
@@ -90,6 +90,7 @@ function initAgentsPage(page: HTMLElement): void {
     const create = modal('agentCreateModal');
     const rotate = modal('agentRotateModal');
     const limits = modal('agentLimitsModal');
+    const llm = modal('agentLlmModal');
     let targetUrl = '';
 
     function bindForm(form: HTMLFormElement, owner: bootstrap.Modal, build: () => Record<string, unknown>, done: (payload: AgentResponse) => void): void {
@@ -119,6 +120,7 @@ function initAgentsPage(page: HTMLElement): void {
     const createForm = create.element.querySelector<HTMLFormElement>('form')!;
     bindForm(createForm, create.instance, () => ({
         name: fieldValue(createForm, 'name'),
+        llm: fieldValue(createForm, 'llm'),
         submissions: fieldValue(createForm, 'submissions'),
         pending: fieldValue(createForm, 'pending'),
         corrections: fieldValue(createForm, 'corrections'),
@@ -137,6 +139,11 @@ function initAgentsPage(page: HTMLElement): void {
         pending: fieldValue(limitsForm, 'pending'),
         corrections: fieldValue(limitsForm, 'corrections'),
         corrections_pending: fieldValue(limitsForm, 'corrections_pending'),
+    }), () => window.location.reload());
+
+    const llmForm = llm.element.querySelector<HTMLFormElement>('form')!;
+    bindForm(llmForm, llm.instance, () => ({
+        llm: fieldValue(llmForm, 'llm'),
     }), () => window.location.reload());
 
     page.addEventListener('click', async event => {
@@ -169,6 +176,12 @@ function initAgentsPage(page: HTMLElement): void {
                 setField(limitsForm, 'corrections', row?.dataset.corrections ?? '');
                 setField(limitsForm, 'corrections_pending', row?.dataset.correctionsPending ?? '');
                 limits.instance.show();
+                break;
+            case 'llm':
+                showError(llmForm, null);
+                llm.element.querySelector<HTMLElement>('[data-role="name"]')!.textContent = name;
+                setField(llmForm, 'llm', row?.dataset.llm ?? '');
+                llm.instance.show();
                 break;
             case 'disable':
             case 'enable':

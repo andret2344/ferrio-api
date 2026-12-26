@@ -3,6 +3,7 @@
 namespace App\Entity;
 
 use App\DTO\AgentLimits;
+use App\Enum\AgentLlm;
 use App\Repository\AgentAccountRepository;
 use DateTimeImmutable;
 use Doctrine\ORM\Mapping as ORM;
@@ -32,6 +33,10 @@ class AgentAccount implements UserInterface
 
 	#[ORM\Column(length: 64, unique: true)]
 	private(set) string $tokenHash;
+
+	/** Declared by the admin, for the icon only. */
+	#[ORM\Column(length: 16, enumType: AgentLlm::class, options: ['default' => AgentLlm::OTHER->value])]
+	private(set) AgentLlm $llm = AgentLlm::OTHER;
 
 	/** Submissions allowed per AgentQuota::WINDOW; null means AgentQuota::DEFAULT_SUBMISSIONS. */
 	#[ORM\Column(nullable: true)]
@@ -86,6 +91,11 @@ class AgentAccount implements UserInterface
 	public function enable(): void
 	{
 		$this->disabledAt = null;
+	}
+
+	public function setLlm(AgentLlm $llm): void
+	{
+		$this->llm = $llm;
 	}
 
 	public function setLimits(AgentLimits $limits): void

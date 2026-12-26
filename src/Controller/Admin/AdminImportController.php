@@ -4,6 +4,7 @@ namespace App\Controller\Admin;
 
 use App\DTO\HolidayCandidate;
 use App\DTO\ImportTile;
+use App\Entity\AgentAccount;
 use App\Entity\Category;
 use App\Entity\Country;
 use App\Entity\HolidayBlacklistEntry;
@@ -323,7 +324,6 @@ class AdminImportController extends AbstractController
 		$notes = [];
 		$conflicts = [];
 		foreach ($tile->submissions as $submission) {
-			$by = self::submitter($submission);
 			if ($submission->countryCode !== null) {
 				$code = $submission->countryCode;
 				$countries[$code] ??= ['code' => $code, 'name' => $countryNames[$code] ?? $code, 'count' => 0];
@@ -334,11 +334,11 @@ class AdminImportController extends AbstractController
 				$tags[$slug]['count']++;
 			}
 			if ($submission->note !== null) {
-				$notes[] = ['by' => $by, 'text' => $submission->note];
+				$notes[] = ['agent' => $submission->agent, 'text' => $submission->note];
 			}
 			if ($submission->conflictResolution !== null) {
 				$conflicts[] = [
-					'by' => $by,
+					'agent' => $submission->agent,
 					'resolution' => $submission->conflictResolution,
 					'reason' => $submission->conflictReason,
 					'key' => (string)$submission->conflictWith,
@@ -357,10 +357,12 @@ class AdminImportController extends AbstractController
 			], $tile->alternatives);
 
 		$contributors = self::contributors($tile);
-		$fromAgent = false;
+		$llms = [];
 		foreach ($contributors as $contributor) {
-			if ($contributor['kind'] === 'agent') {
-				$fromAgent = true;
+			if ($contributor['agent'] !== null) {
+				$llm = $contributor['agent']->llm;
+				$llms[$llm->value] ??= ['llm' => $llm, 'names' => []];
+				$llms[$llm->value]['names'][] = $contributor['name'];
 			}
 		}
 
@@ -377,7 +379,7 @@ class AdminImportController extends AbstractController
 			'verification' => $candidate->verification,
 			'verifiedAt' => $candidate->verifiedAt,
 			'contributors' => $contributors,
-			'fromAgent' => $fromAgent,
+			'llms' => array_values($llms),
 			'submittedSources' => self::submittedSources($tile),
 			'countries' => array_values($countries),
 			'tags' => array_values($tags),
@@ -472,23 +474,12 @@ class AdminImportController extends AbstractController
 		];
 	}
 
-	private static function submitter(HolidayImportSubmission $submission): string
-	{
-		if ($submission->agent !== null) {
-			return $submission->agent->name;
-		}
-		if ($submission->admin !== null) {
-			return $submission->admin->username;
-		}
-		return '';
-	}
-
 	/**
 	 * Who handed the import this holiday, each once, in the order they first did: agents by their
 	 * account name, admins by username (their pastes, from before pasting was removed). Tiles from
 	 * before submissions were recorded have none.
 	 *
-	 * @return list<array{name: string, kind: string, count: int}>
+	 * @return list<array{name: string, kind: string, agent: AgentAccount|null, count: int}>
 	 */
 	private static function contributors(ImportTile $tile): array
 	{
@@ -496,11 +487,11 @@ class AdminImportController extends AbstractController
 		foreach ($tile->submissions as $submission) {
 			if ($submission->agent !== null) {
 				$key = 'agent:' . $submission->agent->name;
-				$entry = ['name' => $submission->agent->name, 'kind' => 'agent', 'count' => 0];
+				$entry = ['name' => $submission->agent->name, 'kind' => 'agent', 'agent' => $submission->agent, 'count' => 0];
 			} else {
 				if ($submission->admin !== null) {
 					$key = 'admin:' . $submission->admin->username;
-					$entry = ['name' => $submission->admin->username, 'kind' => 'admin', 'count' => 0];
+					$entry = ['name' => $submission->admin->username, 'kind' => 'admin', 'agent' => null, 'count' => 0];
 				} else {
 					continue;
 				}

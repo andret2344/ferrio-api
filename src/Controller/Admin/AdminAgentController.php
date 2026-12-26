@@ -5,6 +5,7 @@ namespace App\Controller\Admin;
 use App\DTO\AgentLimits;
 use App\Entity\AdminUser;
 use App\Entity\AgentAccount;
+use App\Enum\AgentLlm;
 use App\Http\JsonBody;
 use App\Repository\AgentAccountRepository;
 use App\Service\Agent\AgentAccountManager;
@@ -64,6 +65,7 @@ class AdminAgentController extends AbstractController
 
 		return $this->render('admin/agents/index.html.twig', [
 			'agents' => $agents,
+			'llms' => AgentLlm::cases(),
 			'history' => $this->manager->history(),
 			'defaults' => [
 				'submissions' => AgentQuota::DEFAULT_SUBMISSIONS,
@@ -87,7 +89,7 @@ class AdminAgentController extends AbstractController
 		}
 		try {
 			$name = trim((string)($payload['name'] ?? ''));
-			$token = $this->manager->create($name, self::limitsFrom($payload), $this->admin()->username);
+			$token = $this->manager->create($name, self::llmFrom($payload), self::limitsFrom($payload), $this->admin()->username);
 		} catch (InvalidArgumentException $exception) {
 			return $this->json(['error' => $exception->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
 		}
@@ -148,6 +150,22 @@ class AdminAgentController extends AbstractController
 		return $this->json(['ok' => true]);
 	}
 
+	#[Route('/{id<\d+>}/llm', name: '_llm', methods: ['POST'])]
+	public function llm(int $id, Request $request): JsonResponse
+	{
+		$payload = $this->payload($request);
+		$agent = $this->accounts->find($id);
+		if ($payload === null || $agent === null) {
+			return $this->json(['error' => 'Invalid request.'], Response::HTTP_BAD_REQUEST);
+		}
+		try {
+			$this->manager->setLlm($agent, self::llmFrom($payload), $this->admin()->username);
+		} catch (InvalidArgumentException $exception) {
+			return $this->json(['error' => $exception->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
+		}
+		return $this->json(['ok' => true]);
+	}
+
 	/**
 	 * The JSON body when it carries a valid CSRF token, else null.
 	 *
@@ -188,6 +206,26 @@ class AdminAgentController extends AbstractController
 		return $this->json([
 			'error' => sprintf('Wrong password. %d more and you are signed out.', self::MAX_REAUTH_FAILURES - $failures),
 		], Response::HTTP_FORBIDDEN);
+	}
+
+	/**
+	 * Must be chosen, "Other" included: a silent default would leave every agent with the same icon.
+	 *
+	 * @param array<string, mixed> $payload
+	 *
+	 * @throws InvalidArgumentException
+	 */
+	private static function llmFrom(array $payload): AgentLlm
+	{
+		$value = $payload['llm'] ?? null;
+		$llm = null;
+		if (is_string($value)) {
+			$llm = AgentLlm::tryFrom($value);
+		}
+		if ($llm === null) {
+			throw new InvalidArgumentException('Choose the LLM the agent runs on, or "Other".');
+		}
+		return $llm;
 	}
 
 	/**

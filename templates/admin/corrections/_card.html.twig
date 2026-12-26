@@ -21,7 +21,7 @@
 			{% endif %}
 		</h3>
 		<span class='text-muted small'>{{ card.subtitle }}</span>
-		<span class='import-contributor import-contributor-agent'><i class='bi bi-robot'></i>{{ agentName }}</span>
+		{{ include('admin/_agent_icon.html.twig', {agent: correction.agent}, with_context = false) }}
 		{% if card.status.value != 'waiting' %}
 			<span class='corr-pill corr-pill-{{ card.status.value }}'>{{ card.status.label }}</span>
 		{% endif %}

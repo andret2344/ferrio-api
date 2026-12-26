@@ -5,6 +5,7 @@ namespace App\Tests\Command;
 use App\Entity\AgentAccount;
 use App\Entity\AgentAccountEvent;
 use App\Enum\AgentAccountAction;
+use App\Enum\AgentLlm;
 use App\Repository\AgentAccountRepository;
 use App\Security\AgentToken;
 use Doctrine\ORM\EntityManagerInterface;
@@ -52,6 +53,16 @@ class AgentCommandsTest extends KernelTestCase
 		self::assertSame(10, $account->submissionLimit);
 		self::assertNull($account->pendingLimit);
 		self::assertSame([AgentAccount::ROLE], $account->getRoles());
+	}
+
+	public function testCreateTakesAnLlmAndDefaultsToOther(): void
+	{
+		$this->execute('app:agent:create', ['name' => 'dot']);
+		$this->execute('app:agent:create', ['name' => 'claudius', '--llm' => 'claude']);
+
+		self::assertSame(AgentLlm::OTHER, $this->accounts->findOneByName('dot')->llm);
+		self::assertSame(AgentLlm::CLAUDE, $this->accounts->findOneByName('claudius')->llm);
+		self::assertSame(Command::FAILURE, $this->execute('app:agent:create', ['name' => 'hal', '--llm' => 'hal9000'])->getStatusCode());
 	}
 
 	public function testCreateRefusesABadOrTakenName(): void

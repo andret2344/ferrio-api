@@ -35,7 +35,7 @@ or other agents.
 change to the endpoints, verdicts, errors or limits.
 
 ```bash
-php bin/console app:agent:create <name> [--submissions=N] [--pending=N] [--corrections=N] [--corrections-pending=N]
+php bin/console app:agent:create <name> [--llm=other] [--submissions=N] [--pending=N] [--corrections=N] [--corrections-pending=N]
 php bin/console app:agent:rotate|disable|enable <name>
 php bin/console app:agent:limits <name> [--submissions=N|default] [--pending=N|default] [--corrections=N|default] [--corrections-pending=N|default]
 ```
@@ -55,7 +55,11 @@ Isolation is structural - keep it that way:
   every change to `agent_account_event` (`AgentAccountEvent`: action, admin username or null for the
   CLI, time). Creating and rotating ask for the admin's password again (`MAX_REAUTH_FAILURES` = 5
   wrong in a row, counted in the session, end it); the token comes back once in a `no-store` JSON
-  answer and the page wipes it when its modal closes. Disable, enable and limits need no password.
+  answer and the page wipes it when its modal closes. Disable, enable, limits and LLM need no password.
+- `AgentAccount::llm` (`AgentLlm`) is the admin's unverified declaration and only picks an icon - never base limits or
+  trust on it. The panel requires a choice ("Other" counts), the CLI defaults to `other`; changing it later is panel only.
+  An agent shows as that icon alone with its name in the tooltip (`templates/admin/_agent_icon.html.twig`), a person as
+  a chip with their name; only the Agents page prints the agent's name.
 - `AgentIsolationTest` walks **every** route and asserts a valid agent token is answered exactly like
   no token outside `/agent`. It skips by path, not by firewall, so widening the `agent` firewall fails
   it; `firebase` routes are skipped because the Firebase test double accepts any token.
@@ -64,7 +68,7 @@ Data: every holiday that reaches a tile - an agent submission, or an admin paste
 `HolidayImportSubmission` (who, name, date, `source_url`, `verdict` at submit time). It refers to the
 tile by a plain `candidate_id` with no FK, because tiles are deleted (Remove, prune) and the history
 must survive. Its current `SubmissionFate` is computed on read (`HolidayImportService::fates`), never
-stored. Tiles show contributors (agent / admin chips), flags, tags, notes, conflicts and agent
+stored. Tiles show contributors (agent icons / admin chips), flags, tags, notes, conflicts and agent
 source URLs as links. "Add" prefills an agent's URL only when the web check found none, and the form
 marks it "not checked" until the admin opens it: an agent naming a page is no proof.
 

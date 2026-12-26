@@ -6,6 +6,7 @@ use App\DTO\AgentLimits;
 use App\Entity\AgentAccount;
 use App\Entity\AgentAccountEvent;
 use App\Enum\AgentAccountAction;
+use App\Enum\AgentLlm;
 use App\Repository\AgentAccountRepository;
 use App\Security\AgentToken;
 use DateTimeImmutable;
@@ -34,7 +35,7 @@ class AgentAccountManager
 	 * @return string the token, the only time it exists in plain text
 	 * @throws InvalidArgumentException for a bad or taken name
 	 */
-	public function create(string $name, AgentLimits $limits, ?string $actor): string
+	public function create(string $name, AgentLlm $llm, AgentLimits $limits, ?string $actor): string
 	{
 		if (preg_match(self::NAME_PATTERN, $name) !== 1) {
 			throw new InvalidArgumentException('The name must be lower-case letters, digits, "-" or "_", at most 64 characters.');
@@ -46,9 +47,10 @@ class AgentAccountManager
 		$token = AgentToken::generate();
 		$now = new DateTimeImmutable();
 		$account = new AgentAccount($name, AgentToken::hash($token), $now);
+		$account->setLlm($llm);
 		$account->setLimits($limits);
 		$this->entityManager->persist($account);
-		$this->log($account, AgentAccountAction::CREATED, $actor, self::limitDetails($account), $now);
+		$this->log($account, AgentAccountAction::CREATED, $actor, [...self::limitDetails($account), 'llm' => $llm->value], $now);
 		$this->entityManager->flush();
 		return $token;
 	}
@@ -105,6 +107,19 @@ class AgentAccountManager
 	}
 
 	/**
+	 * Recorded only when it changed. Everything the agent sent before shows the new icon too.
+	 */
+	public function setLlm(AgentAccount $account, AgentLlm $llm, ?string $actor): void
+	{
+		if ($account->llm === $llm) {
+			return;
+		}
+		$account->setLlm($llm);
+		$this->log($account, AgentAccountAction::LLM, $actor, ['llm' => $llm->value], new DateTimeImmutable());
+		$this->entityManager->flush();
+	}
+
+	/**
 	 * @return list<AgentAccountEvent> newest first
 	 */
 	public function history(int $limit = 50): array
@@ -114,7 +129,7 @@ class AgentAccountManager
 	}
 
 	/**
-	 * @param array<string, int|null>|null $details
+	 * @param array<string, int|string|null>|null $details
 	 */
 	private function log(AgentAccount $account, AgentAccountAction $action, ?string $actor, ?array $details, DateTimeImmutable $at): void
 	{

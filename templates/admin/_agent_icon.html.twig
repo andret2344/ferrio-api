@@ -1,0 +1,4 @@
+{# The agent behind something, as the icon of its LLM alone; its name is in the tooltip.
+   agent: AgentAccount, count: how many times it did it (optional). #}
+{% set agentTitle = agent.name ~ ' (' ~ agent.llm.label ~ ')' ~ ((count ?? 1) > 1 ? ', ' ~ count ~ ' times' : '') %}
+<i class='bi {{ agent.llm.icon }} agent-icon' role='img' title='{{ agentTitle }}' aria-label='{{ agentTitle }}'></i>

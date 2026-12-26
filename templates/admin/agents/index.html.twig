@@ -37,10 +37,10 @@
 						<tbody>
 						{% for row in agents %}
 							{% set agent = row.account %}
-							<tr data-agent-row='{{ agent.id }}' data-agent-name='{{ agent.name }}'
+							<tr data-agent-row='{{ agent.id }}' data-agent-name='{{ agent.name }}' data-llm='{{ agent.llm.value }}'
 							    data-submissions='{{ agent.submissionLimit ?? '' }}' data-pending='{{ agent.pendingLimit ?? '' }}'
 							    data-corrections='{{ agent.correctionLimit ?? '' }}' data-corrections-pending='{{ agent.correctionPendingLimit ?? '' }}'>
-								<td><span class='import-contributor import-contributor-agent'><i class='bi bi-robot'></i>{{ agent.name }}</span></td>
+								<td>{{ include('admin/_agent_icon.html.twig', {agent: agent}, with_context = false) }} <strong>{{ agent.name }}</strong></td>
 								<td>
 									{% if agent.disabled %}
 										{% if agent.disabledAt %}
@@ -77,6 +77,8 @@
 									{% endif %}
 								</td>
 								<td class='text-end text-nowrap'>
+									<button type='button' class='btn btn-sm btn-outline-light' data-agent-action='llm'
+									        data-url='{{ path('admin_agents_llm', {id: agent.id}) }}'>LLM</button>
 									<button type='button' class='btn btn-sm btn-outline-light' data-agent-action='limits'
 									        data-url='{{ path('admin_agents_limits', {id: agent.id}) }}'>Limits</button>
 									<button type='button' class='btn btn-sm btn-outline-warning' data-agent-action='rotate'
@@ -109,6 +111,9 @@
 								-
 								{% if event.actor %}<strong>{{ event.actor }}</strong>{% else %}<span class='text-muted'>CLI</span>{% endif %}
 								{{ event.action.label }} <strong>{{ event.agent.name }}</strong>
+								{% if event.details.llm is defined %}
+									<span class='text-muted'>({{ enum('App\\Enum\\AgentLlm').from(event.details.llm).label }})</span>
+								{% endif %}
 								{% if event.action.value in ['created', 'limits'] and event.details %}
 									<span class='text-muted'>
 										({{ event.details.submissions ?? 'default' }} per 12 h, {{ event.details.pending ?? 'default' }} pending;
@@ -136,6 +141,13 @@
 					<input type='text' id='agent-create-name' name='name' class='form-control manage-input mb-1' required
 					       maxlength='64' pattern='[a-z0-9][a-z0-9_\-]{0,63}' placeholder='dot'>
 					<div class='form-text mb-3'>Lower-case letters, digits, "-" and "_"; shown on every proposal it makes.</div>
+					<label class='form-label' for='agent-create-llm'>LLM</label>
+					<select id='agent-create-llm' name='llm' class='form-select manage-input mb-3' required>
+						<option value='' disabled selected>Choose the LLM</option>
+						{% for llm in llms %}
+							<option value='{{ llm.value }}'>{{ llm.label }}</option>
+						{% endfor %}
+					</select>
 					<div class='row g-2 mb-3'>
 						<div class='col'>
 							<label class='form-label' for='agent-create-submissions'>New holidays per 12 h</label>
@@ -190,6 +202,32 @@
 				<div class='modal-footer'>
 					<button type='button' class='btn btn-outline-light' data-bs-dismiss='modal'>Cancel</button>
 					<button type='submit' class='btn btn-warning'>Rotate</button>
+				</div>
+			</form>
+		</div>
+	</div>
+
+	<div class='modal fade' id='agentLlmModal' tabindex='-1' aria-labelledby='agentLlmTitle' aria-hidden='true'>
+		<div class='modal-dialog modal-dialog-centered'>
+			<form class='modal-content bg-dark text-light' data-agent-form='llm' autocomplete='off'>
+				<div class='modal-header'>
+					<h5 class='modal-title' id='agentLlmTitle'>LLM of <span data-role='name'></span></h5>
+					<button type='button' class='btn-close btn-close-white' data-bs-dismiss='modal' aria-label='Close'></button>
+				</div>
+				<div class='modal-body'>
+					<label class='form-label' for='agent-llm-llm'>LLM</label>
+					<select id='agent-llm-llm' name='llm' class='form-select manage-input' required>
+						<option value='' disabled selected>Choose the LLM</option>
+						{% for llm in llms %}
+							<option value='{{ llm.value }}'>{{ llm.label }}</option>
+						{% endfor %}
+					</select>
+					<div class='form-text'>Only picks the icon, on everything the agent has sent so far too.</div>
+					<div class='alert alert-danger mt-3 mb-0 d-none' data-role='error'></div>
+				</div>
+				<div class='modal-footer'>
+					<button type='button' class='btn btn-outline-light' data-bs-dismiss='modal'>Cancel</button>
+					<button type='submit' class='btn btn-primary'>Save</button>
 				</div>
 			</form>
 		</div>

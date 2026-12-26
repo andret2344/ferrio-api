@@ -164,7 +164,8 @@ class AgentProposalControllerTest extends WebTestCase
 
 		$this->client->loginUser($this->admin);
 		$crawler = $this->client->request('GET', '/admin/import');
-		self::assertSame('dot', trim($crawler->filter('.import-contributor-agent')->text()));
+		self::assertSame('dot (Other)', $crawler->filter('.inbox-detail-head .bi-robot')->attr('title'));
+		self::assertSame('From dot (Other)', $crawler->filter('.inbox-row-icons .bi-robot')->attr('title'));
 		self::assertSame(self::SOURCE, $crawler->filter('.import-submitted-sources a')->attr('href'));
 	}
 
