@@ -7,6 +7,7 @@ use App\Tests\Fixture\AdminUserFixture;
 use Closure;
 use Liip\TestFixturesBundle\Services\DatabaseToolCollection;
 use Override;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -421,11 +422,73 @@ class GenerateDescriptionControllerTest extends WebTestCase
 		$this->assertSame('Saint Patrick\'s Day', $data['result']);
 	}
 
-	private function generate(KernelBrowser $client, string $type): void
+	/** @return iterable<string, array{string, string, string, string}> */
+	public static function unusableAnswers(): iterable
+	{
+		yield 'refusal' => ['description', "I'm not able to write promotional content for this.", 'end_turn', 'refused'];
+		yield 'refusal line' => ['description_pl', 'REFUSED: Nazwa jest wulgarna.', 'end_turn', 'Nazwa jest wulgarna.'];
+		yield 'working notes' => ['description', "Now I'll write the full description:\n\nThis day is fun.\nSOURCE: none", 'end_turn', 'working notes'];
+		yield 'foreign letters' => ['description_pl', 'Uczy ona о trudnych relациях z rodzicami i nie tylko.', 'end_turn', 'another alphabet'];
+		yield 'cut off' => ['description', 'This day is', 'max_tokens', 'cut off'];
+		yield 'refused by the API' => ['description', 'This day is', 'refusal', 'refused'];
+		yield 'a name with an explanation' => ['name', "Cat Day\n\nIt is the usual name.", 'end_turn', 'more than a name'];
+	}
+
+	#[DataProvider('unusableAnswers')]
+	public function testAnAnswerThatIsNoTextIsReportedInsteadOfReturned(string $type, string $answer, string $stopReason, string $expected): void
+	{
+		$client = $this->createAuthenticatedClient(new MockResponse(
+			json_encode(['stop_reason' => $stopReason, 'content' => [['type' => 'text', 'text' => $answer]]]),
+			['http_code' => 200],
+		));
+
+		$this->request($client, ['type' => $type]);
+
+		$this->assertResponseStatusCodeSame(502);
+		$data = json_decode($client->getResponse()->getContent(), true);
+		$this->assertArrayNotHasKey('result', $data);
+		$this->assertStringContainsString($expected, $data['error']);
+	}
+
+	public function testATranslationIsToldWhichPolishHolidayItIsAbout(): void
+	{
+		$client = $this->createAuthenticatedClient(new MockResponse(self::answer('This day.'), ['http_code' => 200]));
+
+		$this->request($client, [
+			'type' => 'description',
+			'name' => 'Special Forces Day',
+			'source_name' => 'Święto Wojsk Specjalnych',
+			'source_description' => 'Święto polskich komandosów.',
+		]);
+
+		$this->assertResponseIsSuccessful();
+		$prompt = $this->capturedBody['messages'][0]['content'];
+		$this->assertStringContainsString('Święto Wojsk Specjalnych', $prompt);
+		$this->assertStringContainsString('Święto polskich komandosów.', $prompt);
+	}
+
+	public function testWithoutAPolishTextThePromptHasNoTraceOfIt(): void
+	{
+		$client = $this->createAuthenticatedClient(new MockResponse(self::answer('This day.'), ['http_code' => 200]));
+
+		$this->generate($client, 'description');
+
+		$prompt = $this->capturedBody['messages'][0]['content'];
+		$this->assertStringNotContainsString('{source}', $prompt);
+		$this->assertStringNotContainsString('polish_description', $prompt);
+	}
+
+	/** @param array<string, mixed> $body */
+	private function request(KernelBrowser $client, array $body): void
 	{
 		$client->request('POST', '/admin/api/generate', [], [], [
 			'CONTENT_TYPE' => 'application/json',
-		], json_encode(['day' => 25, 'month' => 12, 'name' => 'Boże Narodzenie', 'type' => $type, 'language' => 'English']));
+		], json_encode($body + ['day' => 25, 'month' => 12, 'name' => 'Boże Narodzenie', 'language' => 'English']));
+	}
+
+	private function generate(KernelBrowser $client, string $type): void
+	{
+		$this->request($client, ['type' => $type]);
 		$this->assertResponseIsSuccessful();
 	}
 

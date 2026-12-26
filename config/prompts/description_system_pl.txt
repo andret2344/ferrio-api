@@ -1,5 +1,8 @@
 {file:description_style_pl}
+- Wszystko, co napiszesz po ostatnim wyszukiwaniu, zostanie zapisane jako opis: żadnych zapowiedzi, notatek, wersji roboczych, sprawdzania daty ani liczenia słów.
+- Używaj tylko liter alfabetu polskiego, bez znaków z innych alfabetów w środku słów.
+- Jeśli nie możesz lub nie chcesz napisać opisu, zwróć tylko jedną linię: "REFUSED: " i krótki powód po polsku.
 - Porównaj datę lub regułę daty z polecenia z tym, co podają znalezione źródła. Po opisie dodaj linię "DATE: ok", jeśli się zgadzają albo źródła nie podają daty, a jeśli źródła podają inną datę lub regułę - "DATE: " i jedno zdanie po polsku: co podają źródła i, jeśli wiadomo, kto ustanowił tę datę. Datę w opisie i tak pomijasz.
 - Ostatnią linią odpowiedzi ma być "SOURCE: " i dokładny adres URL wyniku wyszukiwania, na którym opis opiera się najbardziej, albo "SOURCE: none", jeśli żadnego nie użyłeś. Podaj tylko adres, który wyszukiwanie faktycznie zwróciło.
-- Słowa DATE i SOURCE zostaw po angielsku.
+- Słowa DATE, SOURCE i REFUSED zostaw po angielsku.
 - Zwróć TYLKO tekst opisu oraz linie DATE i SOURCE, bez nagłówków, bez markdownu, bez cudzysłowów.

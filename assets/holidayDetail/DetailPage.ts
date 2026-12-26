@@ -78,6 +78,7 @@ export class DetailPage {
             date: () => this.metadata.generateDate(),
             dateReady: () => this.metadata.dateReady(),
             sourceName: () => this.source.name(),
+            sourceDescription: () => this.source.descriptionText(),
             country: () => this.metadata.country(),
             generating: busy => this.generating(busy),
         };

@@ -46,6 +46,11 @@ export class SourcePanel {
         return this.nameInput.value.trim();
     }
 
+    /** The Polish description, trimmed: it tells the AI which holiday a translation is about. */
+    descriptionText(): string {
+        return this.description.value.trim();
+    }
+
     isDirty(): boolean {
         return this.snapshot() !== this.original;
     }

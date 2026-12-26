@@ -4,6 +4,7 @@ paths:
   - "src/Controller/Admin/AdminApiController.php"
   - "src/Controller/Admin/GenerateDescriptionController.php"
   - "src/Service/WebSearchResults.php"
+  - "src/Service/GeneratedTextGuard.php"
   - "src/Service/AdminMetricsService.php"
   - "config/prompts/**"
   - "templates/admin/holiday_detail.html.twig"
@@ -15,6 +16,7 @@ paths:
   - "assets/aiGenerate.ts"
   - "assets/create.ts"
   - "tests/Controller/Admin/GenerateDescriptionControllerTest.php"
+  - "tests/Service/GeneratedTextGuardTest.php"
   - "tests/Controller/Admin/AdminApiControllerTest.php"
 ---
 
@@ -70,7 +72,13 @@ order (`splitControlLines`), and the text of every type then goes through `Plain
 every dash -> `-`, `…` -> `...`; guillemets stay) - in code, because a prompt rule only makes the marks rarer. **Do not go back to
 citations:** `web_search_20260209` filters its results through code execution and the answer written from that output
 carries no citations at all, so the result blocks (`WebSearchResults::collect`, accumulated across `pause_turn`
-continuations) are the only record of what the search found. `sources` is empty for `type: name` - the link belongs to
+continuations) are the only record of what the search found. Last, `GeneratedTextGuard` decides whether the answer is a text at all: a refusal,
+working notes ("Here is the final description:", `---`), letters of another alphabet inside words, and - in the
+controller - an answer cut off by `max_tokens` or a name with an explanation come back as `{error}` with the reason,
+never as `result`. All of these were once saved as public descriptions. The prompts give the model a `REFUSED: <reason>`
+line to refuse with. A translation also sends `source_name` and `source_description` (the Polish text): a foreign name
+alone is ambiguous and gave descriptions of other holidays; the prompt uses them to identify the holiday, not as facts.
+`sources` is empty for `type: name` - the link belongs to
 the description, not to a translated name. `type`
 selects the prompt set: `description_pl` (default, Polish description), `description` (English-style description), or
 `name` (translates a Polish holiday name into the target `language`). The system prompts enforce Ferrio's copywriting
