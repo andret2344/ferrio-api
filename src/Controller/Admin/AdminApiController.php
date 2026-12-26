@@ -14,7 +14,9 @@ use App\Enum\HolidayKind;
 use App\Handler\CountryLookupTrait;
 use App\Http\InvalidPayload;
 use App\Http\JsonBody;
+use App\Service\Correction\HolidayState;
 use App\Service\HolidayRemover;
+use App\Service\Import\HolidayImportService;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -30,6 +32,7 @@ class AdminApiController extends AbstractController
 
 	public function __construct(
 		private readonly EntityManagerInterface $entityManager,
+		private readonly HolidayImportService   $importService,
 	)
 	{
 	}
@@ -88,9 +91,23 @@ class AdminApiController extends AbstractController
 			return $this->errors($invalid->errors);
 		}
 
+		if (self::changesIdentity($metadata, $form)) {
+			$this->importService->keepSettled($kind, $id);
+		}
 		$this->write($kind, $metadata, $polish, $form);
 
 		return new JsonResponse(['success' => true]);
+	}
+
+	/**
+	 * Whether the form changes what import tiles recognise the holiday by: its Polish name or its country.
+	 *
+	 * @param array<string, mixed> $form from form()
+	 */
+	private static function changesIdentity(FixedHolidayMetadata|FloatingHolidayMetadata $metadata, array $form): bool
+	{
+		return HolidayState::polishName($metadata) !== $form['source']['name']
+			|| $metadata->country?->isoCode !== $form['country']?->isoCode;
 	}
 
 	/**

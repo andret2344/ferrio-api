@@ -7,6 +7,7 @@ use App\Entity\FixedHolidayMetadata;
 use App\Entity\HolidayImportCandidate;
 use App\Entity\Language;
 use App\Enum\BlacklistReason;
+use App\Enum\HolidayKind;
 use App\Enum\ImportCandidateStatus;
 use App\Service\Import\HolidayImportService;
 use App\Tests\Fixture\CountryFixture;
@@ -139,6 +140,31 @@ class HolidayImportServiceTest extends KernelTestCase
 		$this->entityManager->flush();
 
 		self::assertSame([], $this->import->tiles());
+	}
+
+	public function testASettledTileStaysSettledWhenItsHolidayIsRenamed(): void
+	{
+		$pi = self::createTile($this->entityManager, PolishHolidayFixture::FIXED_0314_NAME, 14, 3);
+		$other = self::createTile($this->entityManager, 'Dzień Pierwszy Marca', 1, 3);
+		$row = $this->entityManager->getRepository(FixedHoliday::class)->findOneBy(['name' => PolishHolidayFixture::FIXED_0314_NAME]);
+
+		$this->import->keepSettled(HolidayKind::FIXED, $row->metadata->id);
+		$row->name = 'Święto Zupełnie Inaczej Nazwane';
+		$this->entityManager->flush();
+
+		self::assertSame([], $this->import->tiles());
+		self::assertSame($row->metadata->id, $pi->linkedMetadataId);
+		self::assertFalse($other->isLinked(), 'A tile of another holiday is left alone');
+	}
+
+	public function testAnOpenDateConflictIsNotSettledByARename(): void
+	{
+		$tile = self::createTile($this->entityManager, PolishHolidayFixture::FIXED_0314_NAME, 15, 3);
+		$row = $this->entityManager->getRepository(FixedHoliday::class)->findOneBy(['name' => PolishHolidayFixture::FIXED_0314_NAME]);
+
+		$this->import->keepSettled(HolidayKind::FIXED, $row->metadata->id);
+
+		self::assertFalse($tile->isLinked());
 	}
 
 	public function testRemoveDeletesTheTile(): void

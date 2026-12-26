@@ -574,6 +574,28 @@ class HolidayImportService
 		$this->entityManager->flush();
 	}
 
+	/**
+	 * Links every tile that a stored holiday settles by name alone. Call it before the holiday's Polish name
+	 * or country changes: afterwards the name or the country would no longer match and a proposal settled
+	 * long ago would come back as a new one. The caller flushes, together with that change.
+	 */
+	public function keepSettled(HolidayKind $kind, int $metadataId): void
+	{
+		$tiles = array_filter(
+			$this->entityManager->getRepository(HolidayImportCandidate::class)->findAll(),
+			fn(HolidayImportCandidate $tile) => !$tile->isLinked()
+		) |> array_values(...);
+		if ($tiles === []) {
+			return;
+		}
+		$key = TileEvaluator::key($kind->value, $metadataId);
+		foreach ($this->evaluateAll($tiles) as $tile) {
+			if ($tile->status === ImportCandidateStatus::RESOLVED && $tile->match?->key() === $key) {
+				$tile->candidate->link($kind->value, $metadataId);
+			}
+		}
+	}
+
 	public function restore(HolidayBlacklistEntry $entry): void
 	{
 		$this->entityManager->remove($entry);

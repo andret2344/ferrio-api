@@ -23,6 +23,7 @@ use App\Enum\CorrectionVerdict;
 use App\Enum\HolidayKind;
 use App\Service\AlgorithmResolver;
 use App\Service\HolidayRemover;
+use App\Service\Import\HolidayImportService;
 use DateTimeImmutable;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -44,6 +45,7 @@ class CorrectionService
 		private readonly HolidayState           $state,
 		private readonly AlgorithmResolver      $resolver,
 		private readonly HolidayRemover         $remover,
+		private readonly HolidayImportService   $importService,
 	)
 	{
 	}
@@ -136,6 +138,10 @@ class CorrectionService
 			$this->entityManager->flush();
 			$this->remover->remove($metadata);
 			return;
+		}
+		if ($item->field === CorrectionField::COUNTRY
+			|| ($item->field === CorrectionField::NAME && $item->languageCode === Language::DEFAULT_CODE)) {
+			$this->importService->keepSettled(HolidayKind::from($correction->kind), $correction->metadataId);
 		}
 		$this->apply($metadata, $item);
 		$item->decide(CorrectionDecision::ACCEPTED, $admin, null, $now);

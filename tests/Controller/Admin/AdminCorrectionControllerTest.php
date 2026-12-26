@@ -13,11 +13,13 @@ use App\Enum\CorrectionField;
 use App\Enum\CorrectionVerdict;
 use App\Security\AgentToken;
 use App\Service\Correction\CorrectionService;
+use App\Service\Import\HolidayImportService;
 use App\Tests\Fixture\AdminUserFixture;
 use App\Tests\Fixture\CountryFixture;
 use App\Tests\Fixture\FixedHolidayFixture;
 use App\Tests\Fixture\FixedHolidayMetadataFixture;
 use App\Tests\Fixture\PolishHolidayFixture;
+use App\Tests\Trait\ImportTileTrait;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Liip\TestFixturesBundle\Services\DatabaseToolCollection;
@@ -32,6 +34,8 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
  */
 class AdminCorrectionControllerTest extends WebTestCase
 {
+	use ImportTileTrait;
+
 	private KernelBrowser $client;
 	private AbstractDatabaseTool $databaseTool;
 	private EntityManagerInterface $entityManager;
@@ -131,6 +135,18 @@ class AdminCorrectionControllerTest extends WebTestCase
 		self::assertSame(CorrectionDecision::REJECTED, $items[1]->decision);
 		self::assertSame('It is mature.', $items[1]->rejectReason);
 		self::assertTrue($this->entityManager->find(FixedHolidayMetadata::class, $this->pi->id)->matureContent);
+	}
+
+	public function testAcceptingANewPolishNameDoesNotReopenAnOldProposal(): void
+	{
+		self::createTile($this->entityManager, PolishHolidayFixture::FIXED_0314_NAME, 14, 3);
+		$correction = $this->file(['names' => ['pl' => 'Święto Zupełnie Inaczej Nazwane']]);
+
+		$answer = $this->decide($correction, ['accept' => [$correction->items->first()->id]]);
+
+		self::assertSame([], $answer['errors']);
+		$this->entityManager->clear();
+		self::assertSame(0, static::getContainer()->get(HolidayImportService::class)->openCount());
 	}
 
 	public function testAWaitingCorrectionOlderThanManyDecidedOnesIsStillListed(): void
