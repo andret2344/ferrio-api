@@ -20,6 +20,9 @@ export interface GenerateFields {
     /** The field the answer is written into. */
     readonly target: HTMLTextAreaElement | HTMLInputElement;
     readonly name: () => string;
+    /** The Polish name and description behind a translation: they tell the model which holiday is meant. */
+    readonly sourceName?: () => string;
+    readonly sourceDescription?: () => string;
     /** Null while the date or the rule is incomplete or invalid. */
     readonly date: () => GenerateDate | null;
     readonly country?: () => string | undefined;
@@ -153,6 +156,14 @@ function showDateNote(container: HTMLElement | null, note: string | null): void 
     container.append(icon, label, text);
 }
 
+/** Long enough to read a sentence: the reason may quote the model's refusal. */
+const ERROR_TOAST_MS = 10000;
+
+/** The reason the server gave for a failed generation, e.g. that the model refused. */
+function serverError(err: unknown): string | undefined {
+    return (err as {response?: {data?: {error?: string}}}).response?.data?.error;
+}
+
 const SPINNER_ICON = 'bi bi-arrow-repeat spin-icon';
 
 /**
@@ -203,6 +214,14 @@ export class GenerateButton {
         if (country && country !== 'null') {
             payload.country = country;
         }
+        const sourceName = this.fields.sourceName?.();
+        if (sourceName) {
+            payload.source_name = sourceName;
+        }
+        const sourceDescription = this.fields.sourceDescription?.();
+        if (sourceDescription) {
+            payload.source_description = sourceDescription;
+        }
         return payload;
     }
 
@@ -232,8 +251,8 @@ export class GenerateButton {
                 showDateNote(this.fields.dateNote ?? null, res.data.date_note ?? null);
                 this.fields.onGenerated?.();
             }
-        } catch {
-            showToast('danger', 'Failed to generate.');
+        } catch (err) {
+            showToast('danger', serverError(err) ?? 'Failed to generate.', ERROR_TOAST_MS);
         } finally {
             this.busy = false;
             target.disabled = targetWasDisabled;

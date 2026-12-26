@@ -1,3 +1,4 @@
+import {showToast} from '../../assets/toast';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import axios from 'axios';
 import {addTranslation, byId, FixtureOptions, mountDetailPage, role, section, settle, toggle, type} from './holidayDetailFixture';
@@ -232,6 +233,7 @@ describe('AI buttons', () => {
         await settle();
         expect(post).toHaveBeenCalledWith('/admin/api/generate', {
             day: 15, month: 8, type: 'description', name: 'Cat Day', language: 'English', country: 'PL',
+            source_name: 'Dzień Kota', source_description: 'Opis.',
         });
 
         await open({kind: 'floating', algorithmArgs: '{"offset": 60}'});
@@ -240,6 +242,15 @@ describe('AI buttons', () => {
         expect(lastPayload()).toEqual({
             algorithm: 'easter_offset', algorithm_args: {offset: 60}, type: 'description_pl', name: 'Dzień Kota', country: 'PL',
         });
+    });
+
+    it('show the reason the server gave when the model\'s answer was unusable', async () => {
+        await open();
+        post.mockRejectedValueOnce({response: {data: {error: 'The model refused to write this text.'}}});
+        byId<HTMLButtonElement>('source-description-ai').click();
+        await settle();
+        expect(vi.mocked(showToast)).toHaveBeenLastCalledWith('danger', 'The model refused to write this text.', 10000);
+        expect(byId<HTMLTextAreaElement>('source-description').value).toBe('Opis.');
     });
 
     it('offer the sources under the URL field without writing into it, and show a date note', async () => {
