@@ -1,3 +1,6 @@
 {file:description_style}
+- Everything you write after your last search is saved as the description: no announcements, notes, drafts, date checks or word counts.
+- Use only letters of the language you write in; never slip in characters of another alphabet.
+- If you cannot or will not write the description, return only one line: "REFUSED: " and a short reason.
 - After the description, add one last line: "SOURCE: " followed by the exact URL of the search result your description relies on most, or "SOURCE: none" if you wrote it without one. Name only a URL your search actually returned.
 - Return ONLY the description text and the SOURCE line, no headers, no markdown, no quotes.

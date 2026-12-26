@@ -6,6 +6,7 @@ use App\Entity\Country;
 use App\Enum\Algorithm;
 use App\Http\JsonBody;
 use App\Service\AlgorithmResolver;
+use App\Service\GeneratedTextGuard;
 use App\Service\PlainPunctuation;
 use App\Service\WebSearchResults;
 use Doctrine\ORM\EntityManagerInterface;
@@ -47,6 +48,9 @@ class GenerateDescriptionController extends AbstractController
 	/** The date note is one sentence by the prompt; this only bounds a model that ignores it. */
 	private const int MAX_DATE_NOTE_LENGTH = 500;
 
+	/** Bounds what a pasted Polish description adds to the prompt; a generated one is far shorter. */
+	private const int MAX_SOURCE_DESCRIPTION_LENGTH = 4000;
+
 	private readonly string $promptDir;
 
 	public function __construct(
@@ -86,6 +90,7 @@ class GenerateDescriptionController extends AbstractController
 			'{date}' => $date,
 			'{language}' => $data['language'] ?? $defaultLanguage,
 			'{country}' => $this->countryLabel($data['country'] ?? null, $isPolish),
+			'{source}' => $this->sourceContext($data),
 		];
 		[$systemPrompt, $userPrompt, $maxTokens] = $this->prompts($type, $vars);
 
@@ -116,6 +121,30 @@ class GenerateDescriptionController extends AbstractController
 			return 'międzynarodowy';
 		}
 		return 'international';
+	}
+
+	/**
+	 * The Polish name and description a translation is made from. A foreign name alone is ambiguous
+	 * ("Radio Day", "Special Forces Day") and once gave descriptions of other holidays; the Polish text
+	 * says which one is meant. It may itself be wrong, so the prompt offers it as identification only.
+	 *
+	 * @param array<string, mixed> $data the request body
+	 */
+	private function sourceContext(array $data): string
+	{
+		$context = '';
+		$name = $data['source_name'] ?? null;
+		if (is_string($name) && trim($name) !== '') {
+			$context .= sprintf("\nIts Polish name is \"%s\".", trim($name));
+		}
+		$description = $data['source_description'] ?? null;
+		if (is_string($description) && trim($description) !== '') {
+			$context .= sprintf(
+				"\nThe Polish description below only identifies which holiday is meant. It may contain mistakes: do not take facts from it unchecked and do not translate it.\n<polish_description>\n%s\n</polish_description>",
+				mb_substr(trim($description), 0, self::MAX_SOURCE_DESCRIPTION_LENGTH)
+			);
+		}
+		return $context;
 	}
 
 	/**
@@ -165,7 +194,12 @@ class GenerateDescriptionController extends AbstractController
 			// Collected from every response, as a resumed turn may not repeat the searches it paused after.
 			$searchResults += WebSearchResults::collect($result['content'] ?? []);
 
-			if (($result['stop_reason'] ?? null) !== 'pause_turn' || $continuation >= self::MAX_CONTINUATIONS) {
+			$stopReason = $result['stop_reason'] ?? null;
+			$stopError = self::stopError($stopReason);
+			if ($stopError !== null) {
+				return ['error' => $stopError];
+			}
+			if ($stopReason !== 'pause_turn' || $continuation >= self::MAX_CONTINUATIONS) {
 				return ['content' => $result['content'] ?? [], 'search_results' => $searchResults];
 			}
 			// The paused turn goes back as-is and the server resumes it; the list is rebuilt rather than
@@ -175,6 +209,16 @@ class GenerateDescriptionController extends AbstractController
 				['role' => 'assistant', 'content' => $result['content']],
 			];
 		}
+	}
+
+	/** Why an answer that ended this way is no text to use, or null when it is complete or only paused. */
+	private static function stopError(?string $stopReason): ?string
+	{
+		return match ($stopReason) {
+			'max_tokens' => 'The model ran out of room and its text is cut off. Try again.',
+			'refusal' => 'The model refused to write this text.',
+			default => null,
+		};
 	}
 
 	/**
@@ -199,6 +243,13 @@ class GenerateDescriptionController extends AbstractController
 		$text = PlainPunctuation::apply($text);
 		if ($text === '') {
 			return $this->json(['error' => 'The model returned no text.'], 502);
+		}
+		$problem = GeneratedTextGuard::problem($text);
+		if ($problem === null && $type === 'name' && str_contains($text, "\n")) {
+			$problem = 'The model returned more than a name. Try again.';
+		}
+		if ($problem !== null) {
+			return $this->json(['error' => $problem], 502);
 		}
 
 		return $this->json(['result' => $text, 'sources' => $sources, 'date_note' => $dateNote]);

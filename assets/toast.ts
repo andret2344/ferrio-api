@@ -6,7 +6,7 @@ type ToastType = 'success' | 'danger';
  * Shows a transient snackbar. Reuses Bootstrap's Toast (already bundled) and creates its own
  * fixed container on first use, so callers do not need a `#toast-container` in their template.
  */
-export function showToast(type: ToastType, message: string): void {
+export function showToast(type: ToastType, message: string, delay = 3000): void {
     let container = document.getElementById('toast-container');
     if (!container) {
         container = document.createElement('div');
@@ -21,7 +21,7 @@ export function showToast(type: ToastType, message: string): void {
     // Set as text, not markup: messages carry server error texts.
     toast.querySelector('.toast-body')!.textContent = message;
     container.appendChild(toast);
-    const bsToast = new bootstrap.Toast(toast, {delay: 3000});
+    const bsToast = new bootstrap.Toast(toast, {delay});
     bsToast.show();
     toast.addEventListener('hidden.bs.toast', () => toast.remove());
 }
