@@ -19,7 +19,7 @@ COPY assets ./assets
 RUN yarn build
 
 
-FROM php:8.5-fpm AS php
+FROM php:8.6-fpm AS php
 
 LABEL eu.andret.project="ferrio-api"
 

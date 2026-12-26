@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-Ferrio API is a Symfony 8.1 / PHP 8.5 application that serves holiday data (fixed and floating) across multiple
+Ferrio API is a Symfony 8.2 / PHP 8.6 application that serves holiday data (fixed and floating) across multiple
 languages and countries. It exposes a versioned JSON REST API (v2, v3) and includes a Twig-based admin UI (`/admin`)
 protected by a form login. The legacy `/manage` prefix is gone entirely - those URLs 404.
 
@@ -131,7 +131,7 @@ Breaking one of these is a bug, whatever the tests say:
   Awesome 5.
 - TypeScript conventions (single quotes, template literals, braces, named functions, `dataset`, `readonly`
   interface properties, components with state and `render()`, Vitest) are in `rules/typescript.md`.
-- CI runs on GitHub Actions (`.github/workflows/ci.yml`): PHPUnit on PHP 8.5, Vitest (`frontend`), the contract-fixture and
+- CI runs on GitHub Actions (`.github/workflows/ci.yml`): PHPUnit on PHP 8.6, Vitest (`frontend`), the contract-fixture and
   destructive-migration checks, and - on a push to `main` only - the image build (see `rules/deploy.md`).
 - Composer is at `C:\Tools\php85-ts\composer.bat` (not on PATH in bash).
 
