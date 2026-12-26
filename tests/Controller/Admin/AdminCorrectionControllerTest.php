@@ -9,6 +9,8 @@ use App\Entity\FixedHolidayMetadata;
 use App\Entity\HolidayCorrection;
 use App\Entity\HolidayCorrectionItem;
 use App\Enum\CorrectionDecision;
+use App\Enum\CorrectionField;
+use App\Enum\CorrectionVerdict;
 use App\Security\AgentToken;
 use App\Service\Correction\CorrectionService;
 use App\Tests\Fixture\AdminUserFixture;
@@ -131,6 +133,45 @@ class AdminCorrectionControllerTest extends WebTestCase
 		self::assertTrue($this->entityManager->find(FixedHolidayMetadata::class, $this->pi->id)->matureContent);
 	}
 
+	public function testAWaitingCorrectionOlderThanManyDecidedOnesIsStillListed(): void
+	{
+		$waiting = $this->file(['mature' => false]);
+		$this->store(501, CorrectionDecision::REJECTED);
+
+		$crawler = $this->client->request('GET', '/admin/corrections');
+
+		self::assertSame([(string)$waiting->id], $crawler->filter('[data-correction]')->extract(['data-correction']));
+		self::assertSame('1 waiting', trim($crawler->filter('[data-corrections-count]')->text()));
+		self::assertStringContainsString('Rejected (501)', $crawler->filter('option[value="rejected"]')->text());
+		self::assertStringContainsString('All (502)', $crawler->filter('option[value="all"]')->text());
+	}
+
+	public function testTheCountTellsHowManyWaitBeyondTheShownOnes(): void
+	{
+		$this->store(101, null);
+
+		$crawler = $this->client->request('GET', '/admin/corrections');
+
+		self::assertCount(100, $crawler->filter('[data-correction]'));
+		self::assertSame('100 of 101 waiting', trim($crawler->filter('[data-corrections-count]')->text()));
+	}
+
+	public function testDecidedChangesLeaveTheQueueButStayInTheHistory(): void
+	{
+		$correction = $this->file(['names' => ['en' => 'Pi Day!'], 'mature' => false]);
+		[$name, $mature] = $correction->items->toArray();
+
+		$answer = $this->decide($correction, ['accept' => [$name->id], 'pending_only' => true]);
+		self::assertStringNotContainsString("data-correction-item='{$name->id}'", $answer['html']);
+		self::assertStringContainsString("data-correction-item='{$mature->id}'", $answer['html']);
+		self::assertCount(1, $this->client->request('GET', '/admin/corrections')->filter('[data-correction-item]'));
+		self::assertCount(2, $this->client->request('GET', '/admin/corrections?status=all')->filter('[data-correction-item]'));
+
+		$answer = $this->decide($correction, ['reject' => [$mature->id], 'pending_only' => true]);
+		self::assertSame(['html' => '', 'errors' => []], $answer);
+		self::assertCount(1, $this->client->request('GET', '/admin/corrections?status=partly_accepted')->filter('[data-correction]'));
+	}
+
 	public function testDeletingTheHolidayNeedsConfirmation(): void
 	{
 		$correction = $this->file(['delete' => true]);
@@ -174,6 +215,26 @@ class AdminCorrectionControllerTest extends WebTestCase
 		self::assertResponseIsSuccessful();
 		$rows = $crawler->filter('table')->reduce(fn($table) => $table->filter('th')->first()->text() === 'Field')->filter('tbody tr')->each(fn($row) => preg_replace('/\s+/', ' ', trim($row->text())));
 		self::assertSame(['Name 0 0 1 0', 'Mature content 0 1 0 0'], $rows);
+	}
+
+	/**
+	 * Stores corrections directly: the service would make each replace the one before.
+	 */
+	private function store(int $count, ?CorrectionDecision $decision): void
+	{
+		$now = new DateTimeImmutable('+1 minute');
+		for ($i = 0; $i < $count; $i++) {
+			$correction = new HolidayCorrection($this->agent, 'fixed', $this->pi->id, 'Pi', 'https://example.com', 'Reason', CorrectionVerdict::CREATED, $now);
+			$item = new HolidayCorrectionItem($correction, CorrectionField::MATURE, null, true, false);
+			if ($decision !== null) {
+				$item->decide($decision, 'admin', null, $now);
+			}
+			$correction->addItem($item);
+			$this->entityManager->persist($correction);
+		}
+		$this->entityManager->flush();
+		$this->entityManager->clear();
+		$this->client->loginUser($this->entityManager->getRepository(AdminUser::class)->findOneBy([]));
 	}
 
 	/**

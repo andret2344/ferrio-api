@@ -13,7 +13,6 @@ use App\Enum\Algorithm;
 use App\Enum\CorrectionDecision;
 use App\Enum\CorrectionField;
 use App\Enum\CorrectionItemStatus;
-use App\Enum\CorrectionVerdict;
 use App\Http\JsonBody;
 use App\Service\AlgorithmResolver;
 use App\Service\Correction\CorrectionException;
@@ -38,9 +37,6 @@ use Throwable;
 class AdminCorrectionController extends AbstractController
 {
 	public const string CSRF_ID = 'holiday_correction';
-
-	/** How many corrections a filter reads before computing their status; the queue is capped anyway. */
-	private const int SCAN_LIMIT = 500;
 
 	private const int SHOWN_LIMIT = 100;
 
@@ -67,51 +63,36 @@ class AdminCorrectionController extends AbstractController
 		$field = CorrectionField::tryFrom((string)$request->query->get('field', ''));
 		$only = $request->query->getInt('correction');
 
-		$builder = $this->entityManager->createQueryBuilder()
-			->select('c', 'a')
-			->from(HolidayCorrection::class, 'c')
-			->join('c.agent', 'a')
-			->where('c.verdict IN (:filed)')
-			->setParameter('filed', [CorrectionVerdict::CREATED->value, CorrectionVerdict::REPLACED->value])
-			->orderBy('c.createdAt', 'DESC')
-			->addOrderBy('c.id', 'DESC')
-			->setMaxResults(self::SCAN_LIMIT);
+		$onlyId = null;
 		if ($only > 0) {
-			$builder->andWhere('c.id = :only')->setParameter('only', $only);
+			$onlyId = $only;
 			$status = 'all';
 		}
-		if ($agentName !== '') {
-			$builder->andWhere('a.name = :agent')->setParameter('agent', $agentName);
-		}
-		if ($field !== null) {
-			$builder->andWhere('EXISTS (SELECT i.id FROM ' . HolidayCorrectionItem::class . ' i WHERE i.correction = c AND i.field = :field)')
-				->setParameter('field', $field->value);
-		}
-		/** @var list<HolidayCorrection> $found */
-		$found = $builder->getQuery()->getResult();
-		$holidays = $this->corrections->holidays($found);
+		$statuses = $this->corrections->statuses($agentName, $field, $onlyId);
 
 		$counts = array_fill_keys(self::STATUS_FILTERS, 0);
-		$shown = [];
-		foreach ($found as $correction) {
-			$correctionStatus = $this->corrections->status($correction, isset($holidays[self::key($correction)]))->value;
-			$counts[$correctionStatus] = ($counts[$correctionStatus] ?? 0) + 1;
+		$matching = [];
+		foreach ($statuses as $id => $correctionStatus) {
+			$counts[$correctionStatus->value]++;
 			$counts['all']++;
-			if ($status === 'all' || $status === $correctionStatus) {
-				$shown[] = $correction;
+			if ($status === 'all' || $status === $correctionStatus->value) {
+				$matching[] = $id;
 			}
 		}
 		if ($status === 'waiting') {
 			// The queue reads oldest first, like the New holidays inbox.
-			$shown = array_reverse($shown);
+			$matching = array_reverse($matching);
 		}
-		$shown = array_slice($shown, 0, self::SHOWN_LIMIT);
+		$shown = $this->load(array_slice($matching, 0, self::SHOWN_LIMIT));
+		$holidays = $this->corrections->holidays($shown);
+		$pendingOnly = $status === 'waiting';
 
 		return $this->render('admin/corrections/index.html.twig', [
-			'cards' => array_map(fn(HolidayCorrection $correction) => $this->card($correction, $holidays), $shown),
+			'cards' => array_map(fn(HolidayCorrection $correction) => $this->card($correction, $holidays, $pendingOnly), $shown),
 			'status' => $status,
 			'statuses' => self::STATUS_FILTERS,
 			'counts' => $counts,
+			'total' => count($matching),
 			'agents' => $this->entityManager->getRepository(AgentAccount::class)->findBy([], ['name' => 'ASC']),
 			'agent' => $agentName,
 			'field' => $field,
@@ -122,7 +103,8 @@ class AdminCorrectionController extends AbstractController
 
 	/**
 	 * Decides changes of one correction: `accept` and `reject` list item ids, `reason` goes with the
-	 * rejections. Deleting a holiday also needs `confirm_delete`. Answers the card as it is now.
+	 * rejections. Deleting a holiday also needs `confirm_delete`. Answers the card as it is now; with
+	 * `pending_only`, as the queue shows it: without the decided changes, and empty when none waits.
 	 */
 	#[Route('/{id<\d+>}/decide', name: '_decide', methods: ['POST'])]
 	public function decide(int $id, Request $request): JsonResponse
@@ -175,17 +157,37 @@ class AdminCorrectionController extends AbstractController
 
 		$this->entityManager->refresh($correction);
 		$holidays = $this->corrections->holidays([$correction]);
+		$pendingOnly = ($payload['pending_only'] ?? false) === true;
+		$card = $this->card($correction, $holidays, $pendingOnly);
+		$html = '';
+		if (!$pendingOnly || $card['pending'] > 0) {
+			$html = $this->renderView('admin/corrections/_card.html.twig', ['card' => $card]);
+		}
 		return $this->json([
-			'html' => $this->renderView('admin/corrections/_card.html.twig', ['card' => $this->card($correction, $holidays)]),
+			'html' => $html,
 			'errors' => $errors,
 		]);
 	}
 
 	/**
+	 * @param list<int> $ids
+	 * @return list<HolidayCorrection> in the order of the ids
+	 */
+	private function load(array $ids): array
+	{
+		$found = [];
+		foreach ($this->entityManager->getRepository(HolidayCorrection::class)->findBy(['id' => $ids]) as $correction) {
+			$found[$correction->id] = $correction;
+		}
+		return array_map(fn(int $id) => $found[$id], $ids);
+	}
+
+	/**
 	 * @param array<string, FixedHolidayMetadata|FloatingHolidayMetadata> $holidays
+	 * @param bool $pendingOnly leave out the changes already decided
 	 * @return array<string, mixed>
 	 */
-	private function card(HolidayCorrection $correction, array $holidays): array
+	private function card(HolidayCorrection $correction, array $holidays, bool $pendingOnly): array
 	{
 		$metadata = $holidays[self::key($correction)] ?? null;
 		$items = [];
@@ -194,6 +196,8 @@ class AdminCorrectionController extends AbstractController
 			$status = $this->corrections->itemStatus($item, $metadata !== null);
 			if ($status === CorrectionItemStatus::PENDING) {
 				$pending++;
+			} else if ($pendingOnly) {
+				continue;
 			}
 			$now = null;
 			if ($metadata !== null && $item->field !== CorrectionField::DELETE) {

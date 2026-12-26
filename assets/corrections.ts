@@ -5,8 +5,9 @@ import {showToast} from './toast';
 
 /**
  * Inbox → Corrections (/admin/corrections). Each card decides its changes through one endpoint and is
- * replaced by the card the server renders back, so what is shown is always what was stored. Changes not
- * acted on stay pending: nothing is rejected implicitly.
+ * replaced by the card the server renders back, so what is shown is always what was stored. In the queue
+ * (status "waiting") that card holds only what still waits, and a card with nothing left disappears.
+ * Changes not acted on stay pending: nothing is rejected implicitly.
  */
 
 interface DecideResponse {
@@ -125,10 +126,14 @@ function selectable(card: HTMLElement, checkedOnly: boolean): number[] {
 
 class CorrectionsPage {
     private readonly token: string;
+    private readonly isQueue: boolean;
+    private waiting: number;
     private pendingDelete: {card: HTMLElement; itemId: number} | null = null;
 
     constructor(private readonly page: HTMLElement) {
         this.token = page.dataset.csrfToken ?? '';
+        this.isQueue = page.dataset.correctionsQueue !== undefined;
+        this.waiting = Number(page.querySelector<HTMLElement>('[data-corrections-count]')?.dataset.correctionsCount ?? 0);
         page.querySelectorAll<HTMLElement>('[data-correction]').forEach(card => this.attach(card));
         page.querySelector<HTMLFormElement>('[data-corrections-filters]')?.addEventListener('change', event => {
             (event.currentTarget as HTMLFormElement).submit();
@@ -189,6 +194,37 @@ class CorrectionsPage {
         });
     }
 
+    /** Puts the server's card in place of the old one, or takes the card away when nothing in it waits. */
+    private replaceCard(card: HTMLElement, html: string): void {
+        if (html === '') {
+            card.remove();
+            this.waiting--;
+            this.renderQueue();
+            return;
+        }
+        const holder = document.createElement('div');
+        holder.innerHTML = html;
+        const fresh = holder.firstElementChild as HTMLElement;
+        card.replaceWith(fresh);
+        this.attach(fresh);
+    }
+
+    private renderQueue(): void {
+        const shown = this.page.querySelectorAll('[data-correction]').length;
+        const count = this.page.querySelector<HTMLElement>('[data-corrections-count]');
+        if (count) {
+            count.textContent = shown < this.waiting ? `${shown} of ${this.waiting} waiting` : `${this.waiting} waiting`;
+        }
+        const empty = this.page.querySelector<HTMLElement>('[data-corrections-empty]');
+        if (empty) {
+            empty.hidden = shown > 0 || this.waiting > 0;
+        }
+        const next = this.page.querySelector<HTMLElement>('[data-corrections-next]');
+        if (next) {
+            next.hidden = shown > 0 || this.waiting === 0;
+        }
+    }
+
     private askDelete(card: HTMLElement, itemId: number): void {
         this.pendingDelete = {card, itemId};
         const name = document.querySelector<HTMLElement>('[data-correction-delete-name]');
@@ -212,7 +248,7 @@ class CorrectionsPage {
             return;
         }
         const reasonInput = card.querySelector<HTMLInputElement>('[data-reject-reason]');
-        const body: Record<string, unknown> = {...decision, _token: this.token};
+        const body: Record<string, unknown> = {...decision, pending_only: this.isQueue, _token: this.token};
         if (decision.reject?.length) {
             body.reason = reasonInput?.value ?? '';
         }
@@ -226,14 +262,10 @@ class CorrectionsPage {
                 body: JSON.stringify(body),
             });
             const payload: DecideResponse = await response.json().catch(() => ({}));
-            if (!response.ok || !payload.html) {
+            if (!response.ok || payload.html === undefined) {
                 throw new Error(payload.error || `HTTP ${response.status}`);
             }
-            const holder = document.createElement('div');
-            holder.innerHTML = payload.html;
-            const fresh = holder.firstElementChild as HTMLElement;
-            card.replaceWith(fresh);
-            this.attach(fresh);
+            this.replaceCard(card, payload.html);
             notifyCountsChanged();
             (payload.errors ?? []).forEach(error => showToast('danger', error));
         } catch (error) {

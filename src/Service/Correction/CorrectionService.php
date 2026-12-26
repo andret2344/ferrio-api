@@ -161,13 +161,18 @@ class CorrectionService
 
 	public function itemStatus(HolidayCorrectionItem $item, bool $holidayExists): CorrectionItemStatus
 	{
-		if ($item->decision === CorrectionDecision::ACCEPTED) {
+		return self::statusOf($item->decision, $item->correction->replacedAt !== null, $holidayExists);
+	}
+
+	private static function statusOf(?CorrectionDecision $decision, bool $replaced, bool $holidayExists): CorrectionItemStatus
+	{
+		if ($decision === CorrectionDecision::ACCEPTED) {
 			return CorrectionItemStatus::ACCEPTED;
 		}
-		if ($item->decision === CorrectionDecision::REJECTED) {
+		if ($decision === CorrectionDecision::REJECTED) {
 			return CorrectionItemStatus::REJECTED;
 		}
-		if ($item->correction->replacedAt !== null) {
+		if ($replaced) {
 			return CorrectionItemStatus::REPLACED;
 		}
 		if (!$holidayExists) {
@@ -191,6 +196,51 @@ class CorrectionService
 	{
 		$items = array_map(fn(HolidayCorrectionItem $item) => $this->itemStatus($item, $holidayExists), $correction->items->toArray());
 		return CorrectionStatus::of($correction->verdict, array_values($items));
+	}
+
+	/**
+	 * The status of every filed correction that passes the filters, by id, newest first. Reads plain
+	 * columns, not entities, so it covers the whole history without a limit.
+	 *
+	 * @return array<int, CorrectionStatus>
+	 */
+	public function statuses(string $agentName = '', ?CorrectionField $field = null, ?int $id = null): array
+	{
+		$builder = $this->entityManager->createQueryBuilder()
+			->select('c.id', 'c.verdict', 'c.replacedAt', 'i.decision', 'fixed.id AS fixedId', 'floating.id AS floatingId')
+			->from(HolidayCorrection::class, 'c')
+			->join('c.agent', 'a')
+			->join('c.items', 'i')
+			->leftJoin(FixedHolidayMetadata::class, 'fixed', 'WITH', 'c.kind = :fixed AND fixed.id = c.metadataId')
+			->leftJoin(FloatingHolidayMetadata::class, 'floating', 'WITH', 'c.kind = :floating AND floating.id = c.metadataId')
+			->where('c.verdict IN (:filed)')
+			->setParameter('fixed', HolidayKind::FIXED->value)
+			->setParameter('floating', HolidayKind::FLOATING->value)
+			->setParameter('filed', [CorrectionVerdict::CREATED->value, CorrectionVerdict::REPLACED->value])
+			->orderBy('c.createdAt', 'DESC')
+			->addOrderBy('c.id', 'DESC');
+		if ($id !== null) {
+			$builder->andWhere('c.id = :id')->setParameter('id', $id);
+		}
+		if ($agentName !== '') {
+			$builder->andWhere('a.name = :agent')->setParameter('agent', $agentName);
+		}
+		if ($field !== null) {
+			$builder->andWhere('EXISTS (SELECT f.id FROM ' . HolidayCorrectionItem::class . ' f WHERE f.correction = c AND f.field = :field)')
+				->setParameter('field', $field->value);
+		}
+		$verdicts = [];
+		$items = [];
+		foreach ($builder->getQuery()->getArrayResult() as $row) {
+			$exists = $row['fixedId'] !== null || $row['floatingId'] !== null;
+			$verdicts[$row['id']] = $row['verdict'];
+			$items[$row['id']][] = self::statusOf($row['decision'], $row['replacedAt'] !== null, $exists);
+		}
+		$statuses = [];
+		foreach ($items as $correctionId => $itemStatuses) {
+			$statuses[$correctionId] = CorrectionStatus::of($verdicts[$correctionId], $itemStatuses);
+		}
+		return $statuses;
 	}
 
 	/**

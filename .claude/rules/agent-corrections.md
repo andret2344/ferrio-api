@@ -56,11 +56,14 @@ Limits (`AgentQuota`, overridable per account through `AgentLimits`): 60 filed c
 12 h, 300 waiting, `RUNAWAY_FACTOR` x the limit of any verdict as the backstop.
 
 Panel (`AdminCorrectionController`, `/admin/corrections`): filters status (default waiting, oldest
-first) / agent / field, `?correction=` shows one. Each card renders a side-by-side diff: the server puts
+first) / agent / field, `?correction=` shows one. Statuses and counts come from
+`CorrectionService::statuses()`, which reads the whole history without a limit; only the cards are capped
+(100, "100 of 797 waiting"). In the waiting queue decided changes disappear, and so does a card with none left
+(`pending_only` in the decide request); every other filter keeps them, as history. Each card renders a side-by-side diff: the server puts
 both values in `data-diff-left/right`, `assets/textDiff.ts` aligns paragraphs and marks words, and
 `corrections.ts` folds runs of two or more unchanged paragraphs (one kept around each change) behind a button. Decisions go
 to `POST /admin/corrections/{id}/decide` (`accept` / `reject` item ids, `reason`, `confirm_delete` for a
-delete), which answers the re-rendered card.
+delete), which answers the re-rendered card (empty `html` when the queue has nothing left of it).
 A changed paragraph is always shown whole, also when one word changed in a long description with no line
 breaks: the admin needs the context to judge the change. Never split the diff into sentences and never trim a
 changed paragraph to the words around the change; the word marks inside it are what points at the change.

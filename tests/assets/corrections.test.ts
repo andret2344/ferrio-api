@@ -8,9 +8,10 @@ function escape(value: string): string {
 }
 
 /** One card with one side-by-side diff, as templates/admin/corrections/_card.html.twig renders it. */
-async function openCard(left: string, right: string): Promise<HTMLElement> {
+async function openCard(left: string, right: string, queue = ''): Promise<HTMLElement> {
     document.body.innerHTML = `
-        <div data-corrections-page data-csrf-token='token'>
+        <div data-corrections-page data-csrf-token='token' ${queue ? 'data-corrections-queue' : ''}>
+            ${queue}
             <article data-correction='1'>
                 <div class='corr-sbs' data-diff-left='${escape(left)}' data-diff-right='${escape(right)}' data-diff-heads='Now|Proposed'></div>
             </article>
@@ -84,6 +85,29 @@ describe('a decision', () => {
 
         expect(changed).toHaveBeenCalledTimes(1);
         document.removeEventListener('ferrio:counts-changed', changed);
+        vi.unstubAllGlobals();
+    });
+
+    it.each([
+        {total: 2, count: '0 of 1 waiting', shown: 'next'},
+        {total: 1, count: '0 waiting', shown: 'empty'},
+    ])('takes a finished card out of a queue of $total', async ({total, count, shown}) => {
+        const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => ({ok: true, json: async () => ({html: '', errors: []})}));
+        vi.stubGlobal('fetch', fetchMock);
+        await openCard('a', 'b', `
+            <span data-corrections-count='${total}'></span>
+            <p data-corrections-empty hidden></p>
+            <p data-corrections-next hidden></p>`);
+        const card = document.querySelector<HTMLElement>('[data-correction]')!;
+        card.insertAdjacentHTML('beforeend', `<button data-correction-reject='4'>Reject</button>`);
+        card.querySelector('button')!.click();
+
+        await vi.waitFor(() => expect(document.querySelector('[data-correction]')).toBeNull());
+
+        expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toMatchObject({reject: [4], pending_only: true});
+        expect(document.querySelector('[data-corrections-count]')!.textContent).toBe(count);
+        expect(document.querySelector<HTMLElement>('[data-corrections-empty]')!.hidden).toBe(shown !== 'empty');
+        expect(document.querySelector<HTMLElement>('[data-corrections-next]')!.hidden).toBe(shown !== 'next');
         vi.unstubAllGlobals();
     });
 });

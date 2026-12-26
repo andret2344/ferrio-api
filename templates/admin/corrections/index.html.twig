@@ -10,7 +10,7 @@
 		all: 'All',
 	} %}
 	<main class='section-manage-main corrections-page' data-corrections-page
-	      data-csrf-token='{{ csrf_token('holiday_correction') }}'>
+	      data-csrf-token='{{ csrf_token('holiday_correction') }}' {{ status == 'waiting' ? 'data-corrections-queue' }}>
 		{% include 'components/sidebar.html.twig' %}
 		{% include 'components/topbar.html.twig' with {pageTitle: 'Corrections'} %}
 		<div class='manage-content'>
@@ -37,16 +37,18 @@
 				{% if only %}
 					<a class='btn btn-sm btn-outline-light' href='{{ path('admin_corrections') }}'>Show the queue</a>
 				{% endif %}
-				<span class='text-muted small ms-auto' data-corrections-count>
-					{{ cards|length }} {{ statusLabels[status]|lower }}
+				<span class='text-muted small ms-auto' data-corrections-count='{{ total }}'>
+					{{- cards|length < total ? cards|length ~ ' of ' ~ total : total }} {{ status == 'all' ? 'in total' : statusLabels[status]|lower -}}
 				</span>
 			</form>
 
 			{% for card in cards %}
 				{% include 'admin/corrections/_card.html.twig' %}
-			{% else %}
-				<p class='text-muted'>No correction matches the filters.</p>
 			{% endfor %}
+			<p class='text-muted' data-corrections-empty {{ cards ? 'hidden' }}>No correction matches the filters.</p>
+			<p class='text-muted' data-corrections-next hidden>
+				Everything shown is decided. <a href='{{ app.request.requestUri }}'>Show the next ones</a>
+			</p>
 		</div>
 
 		<div class='modal fade' id='correctionDeleteModal' tabindex='-1' aria-hidden='true'>
