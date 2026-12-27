@@ -1,2 +1,2 @@
 Napisz opis święta "{name}" obchodzonego {date}. Kraj/region: {country}. Pisz w języku: {language}.
-NIE zawieraj nazwy święta, daty ani żadnego tytułu ani nagłówka. Zacznij bezpośrednio z tekstem opisu.
+NIE zawieraj nazwy święta, daty ani żadnego tytułu ani nagłówka. W znacznikach zacznij od razu od tekstu opisu.

@@ -422,12 +422,39 @@ class GenerateDescriptionControllerTest extends WebTestCase
 		$this->assertSame('Saint Patrick\'s Day', $data['result']);
 	}
 
+	/** @return iterable<string, array{string, string, string}> */
+	public static function taggedAnswers(): iterable
+	{
+		$notes = 'I have enough information. Now I\'ll write the description.';
+		yield 'notes before the text' => ['description', "$notes\n\n<result>\nThis day is fun.\n</result>\nSOURCE: none", 'This day is fun.'];
+		yield 'notes before a Polish text' => ['description_pl', "$notes\n<result>Opis.</result>\nDATE: ok\nSOURCE: none", 'Opis.'];
+		yield 'control lines inside the tags' => ['description_pl', "<result>Opis.\nDATE: ok\nSOURCE: none</result>", 'Opis.'];
+		yield 'a draft first' => ['description', "<result>Draft.</result>\nToo short.\n<result>Final.</result>\nSOURCE: none", 'Final.'];
+		yield 'no closing tag' => ['description', "$notes\n<result>This day is fun.\nSOURCE: none", 'This day is fun.'];
+		yield 'a name' => ['name', "I have enough information.\n\n<result>Cat Day</result>", 'Cat Day'];
+	}
+
+	#[DataProvider('taggedAnswers')]
+	public function testOnlyTheTaggedTextIsReturned(string $type, string $answer, string $expected): void
+	{
+		$client = $this->createAuthenticatedClient(new MockResponse(self::answer($answer), ['http_code' => 200]));
+
+		$this->generate($client, $type);
+
+		$this->assertResponseIsSuccessful();
+		$data = json_decode($client->getResponse()->getContent(), true);
+		$this->assertSame($expected, $data['result']);
+		$this->assertStringContainsString('<result>', $this->capturedBody['system']);
+	}
+
 	/** @return iterable<string, array{string, string, string, string}> */
 	public static function unusableAnswers(): iterable
 	{
 		yield 'refusal' => ['description', "I'm not able to write promotional content for this.", 'end_turn', 'refused'];
 		yield 'refusal line' => ['description_pl', 'REFUSED: Nazwa jest wulgarna.', 'end_turn', 'Nazwa jest wulgarna.'];
 		yield 'working notes' => ['description', "Now I'll write the full description:\n\nThis day is fun.\nSOURCE: none", 'end_turn', 'working notes'];
+		yield 'notes inside the tags' => ['description', "<result>Here is the final description:\n\nThis day is fun.</result>\nSOURCE: none", 'end_turn', 'working notes'];
+		yield 'empty tags' => ['description', "<result></result>\nSOURCE: none", 'end_turn', 'no text'];
 		yield 'foreign letters' => ['description_pl', 'Uczy ona о trudnych relациях z rodzicami i nie tylko.', 'end_turn', 'another alphabet'];
 		yield 'cut off' => ['description', 'This day is', 'max_tokens', 'cut off'];
 		yield 'refused by the API' => ['description', 'This day is', 'refusal', 'refused'];

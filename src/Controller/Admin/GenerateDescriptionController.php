@@ -235,8 +235,13 @@ class GenerateDescriptionController extends AbstractController
 		// Polish description checks the date: it is one per holiday, so one check is enough.
 		$sources = [];
 		$dateNote = null;
-		if ($type !== 'name') {
+		if ($type === 'name') {
+			$text = self::taggedResult($text);
+		} else {
 			[$text, $lines] = self::splitControlLines($text);
+			// The model may also put these lines inside the tags.
+			[$text, $innerLines] = self::splitControlLines(self::taggedResult($text));
+			$lines += $innerLines;
 			$sources = self::sources($searchResults, self::urlOrNull($lines['SOURCE'] ?? null));
 			$dateNote = self::dateNote($lines['DATE'] ?? null);
 		}
@@ -323,6 +328,21 @@ class GenerateDescriptionController extends AbstractController
 			$run[] = $block;
 		}
 		return $run;
+	}
+
+	/**
+	 * What the model put between the `<result>` tags the prompts ask for. It likes to open with a remark
+	 * about its work ("I have enough information..."); outside the tags that is dropped instead of
+	 * costing the whole paid answer. The last pair wins, as earlier ones are drafts, and a missing closing
+	 * tag is forgiven. Without tags the answer stays whole, for GeneratedTextGuard to judge.
+	 */
+	private static function taggedResult(string $text): string
+	{
+		$start = strrpos($text, '<result>');
+		if ($start === false) {
+			return $text;
+		}
+		return trim(explode('</result>', substr($text, $start + strlen('<result>')), 2)[0]);
 	}
 
 	/**

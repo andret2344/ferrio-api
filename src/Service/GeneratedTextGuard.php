@@ -33,6 +33,7 @@ final class GeneratedTextGuard
 		'/^[ \t]*(?:-{3,}|\*{3,}|_{3,}|```.*|#{1,6} .*)[ \t]*$/mu',
 		'/\*\*[^*\n]+\*\*/u',
 		'/\b(?:word count|liczba słów)\b/iu',
+		'/<\/?result>/iu',
 	];
 
 	/** Scripts that never share a word with Latin letters. Greek may: "μm" is a unit. */

@@ -72,7 +72,9 @@ order (`splitControlLines`), and the text of every type then goes through `Plain
 every dash -> `-`, `…` -> `...`; guillemets stay) - in code, because a prompt rule only makes the marks rarer. **Do not go back to
 citations:** `web_search_20260209` filters its results through code execution and the answer written from that output
 carries no citations at all, so the result blocks (`WebSearchResults::collect`, accumulated across `pause_turn`
-continuations) are the only record of what the search found. Last, `GeneratedTextGuard` decides whether the answer is a text at all: a refusal,
+continuations) are the only record of what the search found. The prompts ask for the text between `<result>` tags and
+`taggedResult()` keeps only that, so a remark before it ("I have enough information...") no longer costs the whole paid
+answer; an answer without tags is judged whole. Last, `GeneratedTextGuard` decides whether the answer is a text at all: a refusal,
 working notes ("Here is the final description:", `---`), letters of another alphabet inside words, and - in the
 controller - an answer cut off by `max_tokens` or a name with an explanation come back as `{error}` with the reason,
 never as `result`. All of these were once saved as public descriptions. The prompts give the model a `REFUSED: <reason>`

@@ -19,6 +19,7 @@ class GeneratedTextGuardTest extends TestCase
 		yield 'second draft' => ["This day is old.\n\nNow let me write the full description:\n\nThis day is fun.", 'working notes'];
 		yield 'research' => ['Based on my research, I found two dates.', 'working notes'];
 		yield 'Polish notes' => ['Mam wystarczające informacje z wyszukiwania. Teraz napiszę opis.', 'working notes'];
+		yield 'a stray tag' => ['This day is fun.</result>', 'working notes'];
 		yield 'separator' => ["A draft.\n\n---\n\nThis day is fun.", 'working notes'];
 		yield 'Cyrillic in a word' => ['Zapisano to w starożytnym Sumerу.', 'Sumerу'];
 		yield 'Chinese in a word' => ['To 象徵iczny pomiar czasu.', '象徵iczny'];
