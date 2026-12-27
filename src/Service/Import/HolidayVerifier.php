@@ -2,6 +2,7 @@
 
 namespace App\Service\Import;
 
+use App\Service\AnthropicTimeLimit;
 use App\Service\AnthropicUsageLog;
 use App\Service\WebSearchResults;
 use JsonException;
@@ -73,6 +74,7 @@ class HolidayVerifier
 		$messages = [['role' => 'user', 'content' => $userPrompt]];
 		$searchResults = [];
 		for ($continuation = 0; ; $continuation++) {
+			AnthropicTimeLimit::allow(self::TIMEOUT_SECONDS);
 			$response = $this->httpClient->request('POST', 'https://api.anthropic.com/v1/messages', [
 				'headers' => [
 					'x-api-key' => $this->anthropicApiKey,

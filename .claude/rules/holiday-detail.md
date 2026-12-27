@@ -92,7 +92,9 @@ says rather than on recall; web search must be enabled for the organization in t
 fails. That has three consequences in the code: the answer is the run of `text` blocks after the last search (earlier
 text is the model announcing a search, and the answer may arrive in several blocks); a `pause_turn` is resumed
 up to `MAX_CONTINUATIONS` times by sending the paused content back; and the HTTP timeout is raised to 180 s, because a
-non-streaming request with searches stays silent far longer than the client's 60 s default. Both Anthropic
+non-streaming request with searches stays silent far longer than the client's 60 s default. PHP's own `max_execution_time`
+(30 s, waiting included) would end the request sooner, so both callers raise it with `AnthropicTimeLimit::allow` before every
+call; a new caller must too. A connection that fails or times out comes back as `{error}` and is logged. Both Anthropic
 callers (this one and `HolidayVerifier`) put `cache_control` on the system prompt - not for the prompt, which is short, but
 because one marker makes the API cache search results between the steps of the same request. That saves from the second
 search on and costs a little extra with one; `AnthropicUsageLog` writes the tokens, cache reads/writes and searches of

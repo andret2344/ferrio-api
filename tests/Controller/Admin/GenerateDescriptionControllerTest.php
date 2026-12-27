@@ -150,6 +150,46 @@ class GenerateDescriptionControllerTest extends WebTestCase
 		$this->assertSame('Rate limited', $data['error']);
 	}
 
+	/** @return iterable<string, array{MockResponse, string}> */
+	public static function failedConnections(): iterable
+	{
+		// An empty chunk is how MockResponse simulates an idle timeout.
+		yield 'timeout' => [new MockResponse(['', 'late']), 'Anthropic did not answer in time. Try again.'];
+		yield 'broken connection' => [new MockResponse('', ['error' => 'Connection reset by peer']), 'The connection to Anthropic failed. Try again.'];
+		yield 'not JSON' => [new MockResponse('<html>Bad gateway</html>', ['http_code' => 502]), 'The connection to Anthropic failed. Try again.'];
+	}
+
+	#[DataProvider('failedConnections')]
+	public function testAFailedConnectionIsReportedWithItsReason(MockResponse $response, string $expected): void
+	{
+		$client = $this->createAuthenticatedClient($response);
+
+		$this->request($client, []);
+
+		$this->assertResponseStatusCodeSame(502);
+		$this->assertSame($expected, json_decode($client->getResponse()->getContent(), true)['error']);
+	}
+
+	/** PHP's default of 30 seconds used to end the request while Anthropic was still searching. */
+	public function testTheModelGetsMoreTimeThanPhpGivesByDefault(): void
+	{
+		$client = $this->createAuthenticatedClient(new MockResponse(self::answer('Opis.'), ['http_code' => 200]));
+		$limit = null;
+		$this->onRequest = function () use (&$limit): void {
+			$limit = (int)ini_get('max_execution_time');
+		};
+
+		set_time_limit(30);
+		try {
+			$this->generate($client, 'description_pl');
+		} finally {
+			set_time_limit(0);
+		}
+
+		$this->assertResponseIsSuccessful();
+		$this->assertSame(210, $limit);
+	}
+
 	public function testDefaultTypeFallsToDescriptionPl(): void
 	{
 		$client = $this->createAuthenticatedClient(new MockResponse(

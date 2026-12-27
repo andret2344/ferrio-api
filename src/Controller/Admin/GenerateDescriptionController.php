@@ -6,17 +6,21 @@ use App\Entity\Country;
 use App\Enum\Algorithm;
 use App\Http\JsonBody;
 use App\Service\AlgorithmResolver;
+use App\Service\AnthropicTimeLimit;
 use App\Service\AnthropicUsageLog;
 use App\Service\GeneratedTextGuard;
 use App\Service\PlainPunctuation;
 use App\Service\WebSearchResults;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Throwable;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Contracts\HttpClient\Exception\ExceptionInterface;
+use Symfony\Contracts\HttpClient\Exception\TimeoutExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 #[Route('/admin/api')]
@@ -59,6 +63,7 @@ class GenerateDescriptionController extends AbstractController
 		private readonly EntityManagerInterface $entityManager,
 		private readonly AlgorithmResolver      $algorithmResolver,
 		private readonly AnthropicUsageLog      $usageLog,
+		private readonly LoggerInterface        $logger,
 		private readonly string                 $anthropicApiKey,
 		?string                                 $promptDir = null,
 	)
@@ -172,28 +177,9 @@ class GenerateDescriptionController extends AbstractController
 		$messages = [['role' => 'user', 'content' => $userPrompt]];
 		$searchResults = [];
 		for ($continuation = 0; ; $continuation++) {
-			$response = $this->httpClient->request('POST', 'https://api.anthropic.com/v1/messages', [
-				'headers' => [
-					'x-api-key' => $this->anthropicApiKey,
-					'anthropic-version' => '2023-06-01',
-					'content-type' => 'application/json',
-				],
-				'json' => [
-					'model' => 'claude-sonnet-4-6',
-					'max_tokens' => $maxTokens,
-					// The marker also makes the API cache search results between the steps of this very
-					// request, so a second search does not pay for the first one's results again.
-					'system' => [['type' => 'text', 'text' => $systemPrompt, 'cache_control' => ['type' => 'ephemeral']]],
-					'messages' => $messages,
-					'tools' => [self::WEB_SEARCH_TOOL],
-				],
-				'timeout' => self::TIMEOUT_SECONDS,
-			]);
-
-			$result = $response->toArray(false);
-
-			if ($response->getStatusCode() !== 200) {
-				return ['error' => $result['error']['message'] ?? 'Unknown API error'];
+			$result = $this->send($systemPrompt, $messages, $maxTokens);
+			if (is_string($result)) {
+				return ['error' => $result];
 			}
 			$this->usageLog->record($type, $result);
 			// Collected from every response, as a resumed turn may not repeat the searches it paused after.
@@ -214,6 +200,50 @@ class GenerateDescriptionController extends AbstractController
 				['role' => 'assistant', 'content' => $result['content']],
 			];
 		}
+	}
+
+	/**
+	 * One request to Anthropic. A connection that fails, times out or brings something other than JSON
+	 * is logged and told to the admin, instead of ending as a bare 500.
+	 *
+	 * @param list<array<string, mixed>> $messages
+	 * @return array<string, mixed>|string the decoded answer, or what went wrong as a sentence for the admin
+	 */
+	private function send(string $systemPrompt, array $messages, int $maxTokens): array|string
+	{
+		AnthropicTimeLimit::allow(self::TIMEOUT_SECONDS);
+		try {
+			$response = $this->httpClient->request('POST', 'https://api.anthropic.com/v1/messages', [
+				'headers' => [
+					'x-api-key' => $this->anthropicApiKey,
+					'anthropic-version' => '2023-06-01',
+					'content-type' => 'application/json',
+				],
+				'json' => [
+					'model' => 'claude-sonnet-4-6',
+					'max_tokens' => $maxTokens,
+					// The marker also makes the API cache search results between the steps of this very
+					// request, so a second search does not pay for the first one's results again.
+					'system' => [['type' => 'text', 'text' => $systemPrompt, 'cache_control' => ['type' => 'ephemeral']]],
+					'messages' => $messages,
+					'tools' => [self::WEB_SEARCH_TOOL],
+				],
+				'timeout' => self::TIMEOUT_SECONDS,
+			]);
+			$result = $response->toArray(false);
+			$status = $response->getStatusCode();
+		} catch (TimeoutExceptionInterface $exception) {
+			$this->logger->error('Anthropic did not answer in time.', ['exception' => $exception]);
+			return 'Anthropic did not answer in time. Try again.';
+		} catch (ExceptionInterface $exception) {
+			$this->logger->error('The request to Anthropic failed.', ['exception' => $exception]);
+			return 'The connection to Anthropic failed. Try again.';
+		}
+
+		if ($status !== 200) {
+			return $result['error']['message'] ?? 'Unknown API error';
+		}
+		return $result;
 	}
 
 	/** Why an answer that ended this way is no text to use, or null when it is complete or only paused. */

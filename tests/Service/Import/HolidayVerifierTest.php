@@ -159,6 +159,22 @@ class HolidayVerifierTest extends TestCase
 		$verifier->verify('Dzień Kota', []);
 	}
 
+	/** PHP's default of 30 seconds used to end the check while Anthropic was still searching. */
+	public function testTheModelGetsMoreTimeThanPhpGivesByDefault(): void
+	{
+		$verifier = $this->verifier(new MockResponse(self::answer([self::verdictBlock()])));
+
+		set_time_limit(30);
+		try {
+			$verifier->verify('Dzień Kota', []);
+			$limit = (int)ini_get('max_execution_time');
+		} finally {
+			set_time_limit(0);
+		}
+
+		self::assertSame(210, $limit);
+	}
+
 	public function testMissingApiKeyIsReportedWithoutARequest(): void
 	{
 		$verifier = new HolidayVerifier(new MockHttpClient(function (): MockResponse {
