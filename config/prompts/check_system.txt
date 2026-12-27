@@ -1,4 +1,4 @@
-You check a holiday description against the list of facts it was written from. The description may be in any language. Each fact has a claim and the quote it rests on; it counts only as far as its quote supports it.
+You check a holiday description against the list of facts it was written from. The description may be in any language. Each fact has a claim and the quote it rests on; it counts only as far as its quote supports it. Its url only names the page and supports nothing.
 
 List every sentence that states something the facts do not: a date, name, number, place, founder, reason, event, custom or curiosity that is missing from them, or that says more than they do. Judge by the list alone, even when you know the statement to be true.
 

@@ -81,11 +81,14 @@ A description takes two requests, because one would outlive the 300 s after whic
 Both tools of `FactFinder` are called with `allowed_callers: ['direct']`. **Do not go back to the default** (code execution): the
 model would read filtered output, and its quotes would no longer be comparable with the pages in the response. A PDF arrives as
 base64 and cannot be checked, so it counts as not opened. `sources` (at most `MAX_SOURCES`) are the pages the facts come from, the
-one with most facts `recommended`, then other search results. `date_note` says where the sources disagree with the date - shown,
+holiday's own Source URL `recommended` when a fact stands on it (else the page with most facts), then other search results. The
+page sends its Source URLs as `source_urls` (at most `MAX_SAVED_URLS`, without PDFs and addresses over web fetch's 250 characters) and the model opens them before it searches; they go in
+the user message, as web fetch refuses an address that stands only in the system prompt. `date_note` says where the sources disagree with the date - shown,
 **never applied**.
 
 The page keeps the facts in `FactStore` (`assets/holidayDetail/FactStore.ts`): Polish and every translation are written from the
-same ones, so they cannot contradict each other and the search is paid once. A changed Polish name, date or country, a failed
+same ones, so they cannot contradict each other and the search is paid once. A changed Source URL does not ask anew: picking a
+suggested page between two languages would pay for the search twice. A changed Polish name, date or country, a failed
 search and "Search again and rewrite" ask anew. The `.fact-report` block under a description shows the uncovered sentences and the
 folded facts with links.
 

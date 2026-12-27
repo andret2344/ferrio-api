@@ -42,7 +42,7 @@ final class WebSearchResults
 	 * The result `$url` stands for, as the search spelled it, or null when the search never returned
 	 * it. A trailing slash is the one difference tolerated - models add and drop it freely.
 	 *
-	 * @param array<string, string> $results as returned by collect()
+	 * @param array<string, mixed> $results keyed by URL, as returned by collect()
 	 */
 	public static function find(array $results, string $url): ?string
 	{

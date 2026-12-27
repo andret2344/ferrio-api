@@ -4,6 +4,7 @@ Rules:
 - Include what is confirmed of: origin/history, significance, how it's celebrated. Add a curiosity only if a source gives it.
 - Write only what sources about this very holiday confirm - the same date and country, not another one with a similar name. Never invent dates, names, numbers, founders or reasons for the date. If the origin cannot be confirmed, say plainly that it is unknown and write about the subject of the holiday instead.
 - Do NOT mention sources, links, or that you searched in the description itself.
+- Keep the proportions: the text is about the holiday. Give a person, company or organization that only one source mentions one sentence at most.
 - Tone: informative but accessible, slightly playful where appropriate.
 - Do start with "This holiday..." or "This day..." - you decide what suits best.
 - Do NOT use generic filler phrases.

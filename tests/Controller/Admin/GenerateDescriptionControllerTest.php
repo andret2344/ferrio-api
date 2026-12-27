@@ -400,6 +400,8 @@ class GenerateDescriptionControllerTest extends WebTestCase
 		$this->assertSame(['result' => 'Opis o Hana Matsuri.', 'unsupported' => []], json_decode($client->getResponse()->getContent(), true));
 		$this->assertCount(2, $this->capturedBodies);
 		$this->assertStringContainsString('Opis o Hana Matsuri.', $this->capturedBodies[1]['messages'][0]['content']);
+		// The writer needs the address to tell what only one source mentions.
+		$this->assertStringContainsString('"url": "https://a.example.org"', $this->capturedBodies[0]['messages'][0]['content']);
 	}
 
 	public function testUncoveredSentencesAreGivenBackOnceAndWhatStaysIsReported(): void
@@ -515,6 +517,79 @@ class GenerateDescriptionControllerTest extends WebTestCase
 		$this->assertSame([['direct'], ['direct']], array_column($this->capturedBodies[0]['tools'], 'allowed_callers'));
 	}
 
+	public function testTheSearchStartsFromTheSavedPagesAndRecommendsThem(): void
+	{
+		$client = $this->createAuthenticatedClient(new MockResponse(json_encode(['stop_reason' => 'end_turn', 'content' => [
+			self::page('https://news.example.org', 'Cats have their own day. It is marked with parades in every town.'),
+			self::page('https://un.example.org/cats', 'The Assembly proclaimed the day of cats.'),
+			['type' => 'text', 'text' => json_encode(['facts' => [
+				['claim' => 'Koty mają święto.', 'quote' => 'Cats have their own day.', 'url' => 'https://news.example.org'],
+				['claim' => 'Są parady.', 'quote' => 'It is marked with parades', 'url' => 'https://news.example.org'],
+				['claim' => 'Ogłosiło je Zgromadzenie.', 'quote' => 'The Assembly proclaimed the day', 'url' => 'https://un.example.org/cats'],
+			], 'date_note' => null])],
+		]])));
+
+		$this->findFacts($client, ['source_urls' => ['https://un.example.org/cats/', 'https://un.example.org/cats/', 'javascript:alert(1)', 7]]);
+
+		$this->assertResponseIsSuccessful();
+		$sources = json_decode($client->getResponse()->getContent(), true)['sources'];
+		$this->assertSame(['https://un.example.org/cats', 'https://news.example.org'], array_column($sources, 'url'));
+		$this->assertSame([true, false], array_column($sources, 'recommended'));
+		$this->assertStringEndsWith("Strony zapisane przy tym święcie:\n- https://un.example.org/cats/\n", $this->capturedBodies[0]['messages'][0]['content']);
+	}
+
+	public function testOnlyThreeSavedPagesThatCanBeCheckedAreSent(): void
+	{
+		$client = $this->createAuthenticatedClient(new MockResponse(self::answer('{"facts": []}')));
+		$longest = str_pad('https://long.example.org/', 250, 'a');
+
+		$this->findFacts($client, ['source_urls' => [
+			$longest . 'a',
+			'https://a.example.org/act.PDF?download=1',
+			'https://a.example.org/act.pdf',
+			$longest,
+			'https://b.example.org/pdf',
+			'https://c.example.org',
+			'https://d.example.org',
+		]]);
+
+		$this->assertStringEndsWith(
+			"Strony zapisane przy tym święcie:\n- $longest\n- https://b.example.org/pdf\n- https://c.example.org\n",
+			$this->capturedBodies[0]['messages'][0]['content']
+		);
+	}
+
+	public function testASavedPageWithoutAFactIsNotRecommended(): void
+	{
+		$client = $this->createAuthenticatedClient(new MockResponse(json_encode(['stop_reason' => 'end_turn', 'content' => [
+			self::page('https://saved.example.org', 'This page is about dogs.'),
+			self::page('https://one.example.org', 'The Assembly proclaimed the day of cats.'),
+			self::page('https://two.example.org', 'Cats have their own day. It is marked with parades in every town.'),
+			['type' => 'text', 'text' => json_encode(['facts' => [
+				['claim' => 'Ogłosiło je Zgromadzenie.', 'quote' => 'The Assembly proclaimed the day', 'url' => 'https://one.example.org'],
+				['claim' => 'Koty mają święto.', 'quote' => 'Cats have their own day.', 'url' => 'https://two.example.org'],
+				['claim' => 'Są parady.', 'quote' => 'It is marked with parades', 'url' => 'https://two.example.org'],
+			], 'date_note' => null])],
+		]])));
+
+		$this->findFacts($client, ['source_urls' => ['https://saved.example.org']]);
+
+		$sources = json_decode($client->getResponse()->getContent(), true)['sources'];
+		$this->assertSame(['https://two.example.org', 'https://one.example.org'], array_column($sources, 'url'));
+		$this->assertSame([true, false], array_column($sources, 'recommended'));
+	}
+
+	public function testWithoutASavedPageThePromptHasNoTraceOfOne(): void
+	{
+		$client = $this->createAuthenticatedClient(new MockResponse(self::answer('{"facts": []}')));
+
+		$this->findFacts($client);
+
+		$prompt = $this->capturedBodies[0]['messages'][0]['content'];
+		$this->assertStringNotContainsString('{saved}', $prompt);
+		$this->assertStringNotContainsString('Strony zapisane', $prompt);
+	}
+
 	public function testAPausedSearchIsResumedWithEverythingFoundSoFar(): void
 	{
 		$first = [self::searchResults('https://a.example.org')];
@@ -573,11 +648,12 @@ class GenerateDescriptionControllerTest extends WebTestCase
 		], json_encode($body + ['facts' => self::FACTS, 'day' => 25, 'month' => 12, 'name' => 'Boże Narodzenie', 'language' => 'English']));
 	}
 
-	private function findFacts(KernelBrowser $client): void
+	/** @param array<string, mixed> $extra */
+	private function findFacts(KernelBrowser $client, array $extra = []): void
 	{
 		$client->request('POST', '/admin/api/generate/facts', [], [], [
 			'CONTENT_TYPE' => 'application/json',
-		], json_encode(['day' => 17, 'month' => 2, 'name' => 'Dzień Kota']));
+		], json_encode($extra + ['day' => 17, 'month' => 2, 'name' => 'Dzień Kota']));
 	}
 
 	private function generate(KernelBrowser $client, string $type): void

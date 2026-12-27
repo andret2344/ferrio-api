@@ -83,7 +83,12 @@ export class DetailPage {
             sourceDescription: () => this.source.descriptionText(),
             country: () => this.metadata.country(),
             facts: {
-                find: (ownName, date) => factStore.find({name: this.source.name() || ownName, date, country: this.metadata.country()}),
+                find: (ownName, date) => factStore.find({
+                    name: this.source.name() || ownName,
+                    date,
+                    country: this.metadata.country(),
+                    sourceUrls: this.sourceUrls(),
+                }),
                 forget: () => factStore.forget(),
             },
             generating: busy => this.generating(busy),
@@ -103,6 +108,12 @@ export class DetailPage {
         this.attachDelete();
         this.guardLeaving();
         this.render();
+    }
+
+    /** Every Source URL on the page once, the Polish one first. */
+    private sourceUrls(): string[] {
+        const urls = [this.source.sourceUrl(), ...this.translations.sourceUrls()].filter(url => url !== '');
+        return [...new Set(urls)];
     }
 
     private generating(busy: boolean): void {

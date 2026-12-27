@@ -84,8 +84,9 @@ function hostOf(url: string): string {
 
 /**
  * Offers the pages behind a generated description under its Source URL field. Nothing is written
- * into the field until the admin opens and picks one; the page most facts come from is marked. Titles and URLs come from web
- * search results, so they are set as text and attributes, never as markup.
+ * into the field until the admin opens and picks one; the recommended page is marked: the saved source
+ * when a fact comes from it, otherwise the page most facts come from. Titles and URLs come from web search
+ * results, so they are set as text and attributes, never as markup.
  */
 function showSourceSuggestions(container: HTMLElement | null, input: HTMLInputElement | null, sources: readonly SourceSuggestion[]): void {
     if (!container) {
@@ -127,7 +128,7 @@ function showSourceSuggestions(container: HTMLElement | null, input: HTMLInputEl
             const badge = document.createElement('span');
             badge.className = 'url-suggestion-badge';
             badge.textContent = 'AI pick';
-            badge.title = 'The page most of the facts come from';
+            badge.title = 'The saved source if a fact comes from it, otherwise the page most facts come from';
             text.append(badge);
         }
 

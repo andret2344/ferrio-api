@@ -39,11 +39,13 @@ final readonly class FactFinder
 
 	/**
 	 * @param array<string, string> $vars {name}, {date} and {country} of the holiday
+	 * @param list<string> $savedUrls the holiday's own Source URLs, opened before any search
 	 * @return array{facts: list<array{claim: string, quote: string, url: string}>, rejected: int, sources: list<array{url: string, title: string, recommended: bool}>, date_note: ?string}
 	 * @throws AnthropicFailure
 	 */
-	public function find(array $vars): array
+	public function find(array $vars, array $savedUrls = []): array
 	{
+		$vars['{saved}'] = self::savedPages($savedUrls);
 		$messages = [['role' => 'user', 'content' => $this->prompts->load('facts_user', $vars)]];
 		$content = $this->anthropic->ask('facts', $this->prompts->load('facts_system'), $messages, 'medium', self::SECONDS, self::TOOLS);
 		$answer = AnthropicMessages::json($content);
@@ -63,7 +65,7 @@ final readonly class FactFinder
 		return [
 			'facts' => $facts,
 			'rejected' => count($listed) - count($facts),
-			'sources' => self::sources($facts, $pages, WebSearchResults::collect($content)),
+			'sources' => self::sources($facts, $pages, WebSearchResults::collect($content), $savedUrls),
 			'date_note' => self::dateNote($answer['date_note'] ?? null),
 		];
 	}
@@ -91,19 +93,21 @@ final readonly class FactFinder
 
 	/**
 	 * What the page offers as the description's source, for the admin to open and pick: the pages the
-	 * facts come from, the one with the most facts first and recommended, then other search results.
+	 * facts come from, the recommended one first, then other search results. Recommended is the holiday's
+	 * own Source URL when a fact stands on it, else the page with the most facts.
 	 *
 	 * @param list<array{claim: string, quote: string, url: string}> $facts
 	 * @param array<string, string> $searchResults URL => title
+	 * @param list<string> $savedUrls
 	 * @return list<array{url: string, title: string, recommended: bool}>
 	 */
-	private static function sources(array $facts, FetchedPages $pages, array $searchResults): array
+	private static function sources(array $facts, FetchedPages $pages, array $searchResults, array $savedUrls): array
 	{
 		$counts = array_count_values(array_column($facts, 'url'));
 		arsort($counts);
-		$recommended = array_key_first($counts);
+		$recommended = self::savedAmong($counts, $savedUrls) ?? array_key_first($counts);
 
-		$titles = [];
+		$titles = [$recommended => $pages->title($recommended)];
 		foreach (array_keys($counts) as $url) {
 			$titles[$url] = $pages->title($url);
 		}
@@ -117,6 +121,35 @@ final readonly class FactFinder
 			$sources[] = ['url' => $url, 'title' => $title, 'recommended' => $url === $recommended];
 		}
 		return $sources;
+	}
+
+	/**
+	 * @param array<string, int> $counts URL => number of facts on it
+	 * @param list<string> $savedUrls
+	 */
+	private static function savedAmong(array $counts, array $savedUrls): ?string
+	{
+		foreach ($savedUrls as $saved) {
+			$url = WebSearchResults::find($counts, $saved);
+			if ($url !== null) {
+				return $url;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * The holiday's own pages for the user message: web fetch only opens addresses the conversation has
+	 * already shown, and those of the system prompt do not count.
+	 *
+	 * @param list<string> $urls
+	 */
+	private static function savedPages(array $urls): string
+	{
+		if ($urls === []) {
+			return '';
+		}
+		return "\nStrony zapisane przy tym święcie:\n- " . implode("\n- ", $urls);
 	}
 
 	/**
