@@ -362,8 +362,11 @@ class CorrectionService
 					throw CorrectionException::invalid(sprintf('changes.tags: not in GET /agent/vocabulary: %s. Ask for a missing tag in "reason" instead.', implode(', ', $unknown)));
 				}
 			}
-			if ($change->field === CorrectionField::ALGORITHM && !$this->resolver->givesDate(Algorithm::from($change->after['algorithm']), $change->after['args'])) {
-				throw CorrectionException::invalid('changes.algorithm: these args give no date this year or next; check them against the algorithm.');
+			if ($change->field === CorrectionField::ALGORITHM) {
+				$errors = $this->resolver->argsErrors(Algorithm::from($change->after['algorithm']), $change->after['args']);
+				if ($errors !== []) {
+					throw CorrectionException::invalid(sprintf('changes.algorithm.args: %s.', implode('; ', $errors)));
+				}
 			}
 		}
 	}

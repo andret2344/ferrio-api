@@ -5,6 +5,9 @@ namespace App\Service\Algorithm;
 use DateTimeImmutable;
 use JetBrains\PhpStorm\ArrayShape;
 use Override;
+use Symfony\Component\Validator\Constraint;
+use Symfony\Component\Validator\Constraints\Optional;
+use Symfony\Component\Validator\Constraints\Sequentially;
 
 readonly class LastDayOfWeekBeforeDateResolver implements AlgorithmResolverInterface
 {
@@ -30,5 +33,19 @@ readonly class LastDayOfWeekBeforeDateResolver implements AlgorithmResolverInter
 			'day' => (int)$target->format('j'),
 			'month' => (int)$target->format('n')
 		];
+	}
+
+	#[Override]
+	public function argsRules(): Constraint
+	{
+		return new Sequentially([
+			ArgRules::keys([
+				'dayOfWeek' => ArgRules::dayOfWeek(),
+				'month' => ArgRules::month(),
+				'day' => ArgRules::day(),
+				'inclusive' => new Optional(ArgRules::boolean()),
+			]),
+			ArgRules::dayInMonth(),
+		]);
 	}
 }

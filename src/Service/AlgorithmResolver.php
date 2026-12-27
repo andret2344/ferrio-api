@@ -5,16 +5,16 @@ namespace App\Service;
 use App\Enum\Algorithm;
 use App\Service\Algorithm\AlgorithmResolverInterface;
 use DateTimeImmutable;
-use ErrorException;
 use Symfony\Component\DependencyInjection\Attribute\AutowireLocator;
 use Symfony\Component\DependencyInjection\ServiceLocator;
-use Throwable;
+use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 readonly class AlgorithmResolver
 {
 	public function __construct(
 		#[AutowireLocator(AlgorithmResolverInterface::class)]
-		private ServiceLocator $resolvers,
+		private ServiceLocator     $resolvers,
+		private ValidatorInterface $validator,
 	)
 	{
 	}
@@ -30,34 +30,36 @@ readonly class AlgorithmResolver
 	}
 
 	/**
-	 * Whether args may be stored with the algorithm: they give a real date this year or next.
+	 * Why args may not be stored with the algorithm; empty when they may. First their structure, by the
+	 * resolver's own rules, then whether they give a date this year or next, as dates listed by year run out.
 	 *
 	 * @param array<string, mixed> $args
+	 *
+	 * @return list<string>
 	 */
-	public function givesDate(Algorithm $algorithm, array $args): bool
+	public function argsErrors(Algorithm $algorithm, array $args): array
 	{
+		$errors = [];
+		foreach ($this->validator->validate($args, $this->resolvers->get($algorithm->resolverClass())->argsRules()) as $violation) {
+			$key = str_replace(['][', '[', ']'], ['.', '', ''], $violation->getPropertyPath());
+			$errors[] = sprintf('"%s" %s', $key, $violation->getMessage());
+		}
+		if ($errors !== []) {
+			return $errors;
+		}
 		$year = (int)(new DateTimeImmutable())->format('Y');
-		return $this->isDateIn($algorithm, $args, $year) || $this->isDateIn($algorithm, $args, $year + 1);
+		if (!$this->isDateIn($algorithm, $args, $year) && !$this->isDateIn($algorithm, $args, $year + 1)) {
+			return ['no date this year or next'];
+		}
+		return [];
 	}
 
 	/**
-	 * A missing key is only a PHP warning in production and the resolver would go on with null, so
-	 * warnings count as failures here.
-	 *
-	 * @param array<string, mixed> $args
+	 * @param array<string, mixed> $args of a correct structure
 	 */
 	private function isDateIn(Algorithm $algorithm, array $args, int $year): bool
 	{
-		set_error_handler(static function (int $level, string $message, string $file, int $line): never {
-			throw new ErrorException($message, 0, $level, $file, $line);
-		});
-		try {
-			$date = $this->resolve($algorithm, $args, $year);
-			return $date !== null && checkdate($date['month'], $date['day'], $year);
-		} catch (Throwable) {
-			return false;
-		} finally {
-			restore_error_handler();
-		}
+		$date = $this->resolve($algorithm, $args, $year);
+		return $date !== null && checkdate($date['month'], $date['day'], $year);
 	}
 }

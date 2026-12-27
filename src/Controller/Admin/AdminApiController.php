@@ -238,8 +238,9 @@ class AdminApiController extends AbstractController
 		if (!json_decode($args) instanceof stdClass) {
 			throw InvalidPayload::because('Algorithm args must be a JSON object.');
 		}
-		if (!$this->algorithmResolver->givesDate($algorithm, json_decode($args, true))) {
-			throw InvalidPayload::because('These algorithm args give no date this year or next; check them against the algorithm.');
+		$errors = $this->algorithmResolver->argsErrors($algorithm, json_decode($args, true));
+		if ($errors !== []) {
+			throw new InvalidPayload(array_map(fn(string $error) => sprintf('Algorithm args: %s.', $error), $errors));
 		}
 		return ['algorithm' => $algorithm, 'args' => $args];
 	}

@@ -5,6 +5,8 @@ namespace App\Service\Algorithm;
 use DateTimeImmutable;
 use JetBrains\PhpStorm\ArrayShape;
 use Override;
+use Symfony\Component\Validator\Constraint;
+use Symfony\Component\Validator\Constraints\Sequentially;
 
 readonly class NearestDayOfWeekToDateResolver implements AlgorithmResolverInterface
 {
@@ -30,5 +32,18 @@ readonly class NearestDayOfWeekToDateResolver implements AlgorithmResolverInterf
 			'day' => (int)$target->format('j'),
 			'month' => (int)$target->format('n')
 		];
+	}
+
+	#[Override]
+	public function argsRules(): Constraint
+	{
+		return new Sequentially([
+			ArgRules::keys([
+				'dayOfWeek' => ArgRules::dayOfWeek(),
+				'month' => ArgRules::month(),
+				'day' => ArgRules::day(),
+			]),
+			ArgRules::dayInMonth(),
+		]);
 	}
 }

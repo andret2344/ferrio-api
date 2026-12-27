@@ -5,6 +5,7 @@ namespace App\Service\Algorithm;
 use DateTimeImmutable;
 use JetBrains\PhpStorm\ArrayShape;
 use Override;
+use Symfony\Component\Validator\Constraint;
 
 readonly class NthDayThenNextDayOfWeekResolver implements AlgorithmResolverInterface
 {
@@ -39,5 +40,16 @@ readonly class NthDayThenNextDayOfWeekResolver implements AlgorithmResolverInter
 			'day' => (int)$target->format('j'),
 			'month' => (int)$target->format('n')
 		];
+	}
+
+	#[Override]
+	public function argsRules(): Constraint
+	{
+		return ArgRules::keys([
+			'nth' => ArgRules::nth(),
+			'dayOfWeek' => ArgRules::dayOfWeek(),
+			'month' => ArgRules::month(),
+			'afterDayOfWeek' => ArgRules::dayOfWeek(),
+		]);
 	}
 }

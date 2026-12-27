@@ -5,6 +5,8 @@ namespace App\Service\Algorithm;
 use DateTimeImmutable;
 use JetBrains\PhpStorm\ArrayShape;
 use Override;
+use Symfony\Component\Validator\Constraint;
+use Symfony\Component\Validator\Constraints\Sequentially;
 
 readonly class LeapYearDateResolver implements AlgorithmResolverInterface
 {
@@ -25,5 +27,20 @@ readonly class LeapYearDateResolver implements AlgorithmResolverInterface
 			'day' => $args['nonLeapDay'],
 			'month' => $args['nonLeapMonth']
 		];
+	}
+
+	#[Override]
+	public function argsRules(): Constraint
+	{
+		return new Sequentially([
+			ArgRules::keys([
+				'leapDay' => ArgRules::day(),
+				'leapMonth' => ArgRules::month(),
+				'nonLeapDay' => ArgRules::day(),
+				'nonLeapMonth' => ArgRules::month(),
+			]),
+			ArgRules::dayInMonth('leapDay', 'leapMonth'),
+			ArgRules::dayInMonth('nonLeapDay', 'nonLeapMonth', commonYear: true),
+		]);
 	}
 }

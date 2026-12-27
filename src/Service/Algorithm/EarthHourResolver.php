@@ -5,6 +5,7 @@ namespace App\Service\Algorithm;
 use DateTimeImmutable;
 use JetBrains\PhpStorm\ArrayShape;
 use Override;
+use Symfony\Component\Validator\Constraint;
 
 readonly class EarthHourResolver implements AlgorithmResolverInterface
 {
@@ -26,5 +27,11 @@ readonly class EarthHourResolver implements AlgorithmResolverInterface
 			'day' => (int)$lastSatMarch->format('j'),
 			'month' => (int)$lastSatMarch->format('n'),
 		];
+	}
+
+	#[Override]
+	public function argsRules(): Constraint
+	{
+		return ArgRules::keys([]);
 	}
 }

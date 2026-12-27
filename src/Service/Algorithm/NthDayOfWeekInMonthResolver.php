@@ -5,6 +5,7 @@ namespace App\Service\Algorithm;
 use DateTimeImmutable;
 use JetBrains\PhpStorm\ArrayShape;
 use Override;
+use Symfony\Component\Validator\Constraint;
 
 readonly class NthDayOfWeekInMonthResolver implements AlgorithmResolverInterface
 {
@@ -27,5 +28,15 @@ readonly class NthDayOfWeekInMonthResolver implements AlgorithmResolverInterface
 			'day' => (int)$target->format('j'),
 			'month' => $month
 		];
+	}
+
+	#[Override]
+	public function argsRules(): Constraint
+	{
+		return ArgRules::keys([
+			'nth' => ArgRules::nth(),
+			'dayOfWeek' => ArgRules::dayOfWeek(),
+			'month' => ArgRules::month(),
+		]);
 	}
 }

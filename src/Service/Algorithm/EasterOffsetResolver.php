@@ -5,6 +5,7 @@ namespace App\Service\Algorithm;
 use DateTimeImmutable;
 use JetBrains\PhpStorm\ArrayShape;
 use Override;
+use Symfony\Component\Validator\Constraint;
 
 readonly class EasterOffsetResolver implements AlgorithmResolverInterface
 {
@@ -21,5 +22,11 @@ readonly class EasterOffsetResolver implements AlgorithmResolverInterface
 			'day' => (int)$target->format('j'),
 			'month' => (int)$target->format('n'),
 		];
+	}
+
+	#[Override]
+	public function argsRules(): Constraint
+	{
+		return ArgRules::keys(['offset' => ArgRules::integer(-366, 366)]);
 	}
 }
