@@ -6,6 +6,7 @@ use App\Entity\Country;
 use App\Enum\Algorithm;
 use App\Http\JsonBody;
 use App\Service\AlgorithmResolver;
+use App\Service\AnthropicUsageLog;
 use App\Service\GeneratedTextGuard;
 use App\Service\PlainPunctuation;
 use App\Service\WebSearchResults;
@@ -57,6 +58,7 @@ class GenerateDescriptionController extends AbstractController
 		private readonly HttpClientInterface    $httpClient,
 		private readonly EntityManagerInterface $entityManager,
 		private readonly AlgorithmResolver      $algorithmResolver,
+		private readonly AnthropicUsageLog      $usageLog,
 		private readonly string                 $anthropicApiKey,
 		?string                                 $promptDir = null,
 	)
@@ -99,7 +101,7 @@ class GenerateDescriptionController extends AbstractController
 		// firewall reopens it briefly to store the token when the response goes out.
 		$request->getSession()->save();
 
-		$answer = $this->ask($systemPrompt, $userPrompt, $maxTokens);
+		$answer = $this->ask($type, $systemPrompt, $userPrompt, $maxTokens);
 		if (isset($answer['error'])) {
 			return $this->json(['error' => $answer['error']], 502);
 		}
@@ -165,7 +167,7 @@ class GenerateDescriptionController extends AbstractController
 	 *
 	 * @return array{content: list<array<string, mixed>>, search_results: array<string, mixed>}|array{error: string}
 	 */
-	private function ask(string $systemPrompt, string $userPrompt, int $maxTokens): array
+	private function ask(string $type, string $systemPrompt, string $userPrompt, int $maxTokens): array
 	{
 		$messages = [['role' => 'user', 'content' => $userPrompt]];
 		$searchResults = [];
@@ -179,7 +181,9 @@ class GenerateDescriptionController extends AbstractController
 				'json' => [
 					'model' => 'claude-sonnet-4-6',
 					'max_tokens' => $maxTokens,
-					'system' => $systemPrompt,
+					// The marker also makes the API cache search results between the steps of this very
+					// request, so a second search does not pay for the first one's results again.
+					'system' => [['type' => 'text', 'text' => $systemPrompt, 'cache_control' => ['type' => 'ephemeral']]],
 					'messages' => $messages,
 					'tools' => [self::WEB_SEARCH_TOOL],
 				],
@@ -191,6 +195,7 @@ class GenerateDescriptionController extends AbstractController
 			if ($response->getStatusCode() !== 200) {
 				return ['error' => $result['error']['message'] ?? 'Unknown API error'];
 			}
+			$this->usageLog->record($type, $result);
 			// Collected from every response, as a resumed turn may not repeat the searches it paused after.
 			$searchResults += WebSearchResults::collect($result['content'] ?? []);
 

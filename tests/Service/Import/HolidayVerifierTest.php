@@ -2,8 +2,10 @@
 
 namespace App\Tests\Service\Import;
 
+use App\Service\AnthropicUsageLog;
 use App\Service\Import\HolidayVerifier;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
 use RuntimeException;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
@@ -27,7 +29,8 @@ class HolidayVerifierTest extends TestCase
 		self::assertSame('web_search', $this->capturedBody['tools'][0]['name']);
 		self::assertStringContainsString('Dzień Kota', $this->capturedBody['messages'][0]['content']);
 		self::assertStringContainsString('17.2, 8.8', $this->capturedBody['messages'][0]['content']);
-		self::assertStringContainsString('niezależność', $this->capturedBody['system']);
+		self::assertStringContainsString('niezależność', $this->capturedBody['system'][0]['text']);
+		self::assertSame(['type' => 'ephemeral'], $this->capturedBody['system'][0]['cache_control']);
 		self::assertContains('anthropic-beta: server-side-fallback-2026-07-01', $this->capturedHeaders);
 	}
 
@@ -91,7 +94,7 @@ class HolidayVerifierTest extends TestCase
 		];
 		$verifier = new HolidayVerifier(new MockHttpClient(function () use (&$responses): MockResponse {
 			return array_shift($responses);
-		}), 'test-key');
+		}), 'test-key', new AnthropicUsageLog(new NullLogger()));
 
 		$result = $verifier->verify('Dzień Kota', []);
 
@@ -160,7 +163,7 @@ class HolidayVerifierTest extends TestCase
 	{
 		$verifier = new HolidayVerifier(new MockHttpClient(function (): MockResponse {
 			self::fail('No request expected.');
-		}), '');
+		}), '', new AnthropicUsageLog(new NullLogger()));
 
 		$this->expectException(RuntimeException::class);
 		$verifier->verify('Dzień Kota', []);
@@ -189,6 +192,6 @@ class HolidayVerifierTest extends TestCase
 			$this->capturedHeaders = $options['headers'];
 			return $response;
 		});
-		return new HolidayVerifier($client, 'test-key');
+		return new HolidayVerifier($client, 'test-key', new AnthropicUsageLog(new NullLogger()));
 	}
 }

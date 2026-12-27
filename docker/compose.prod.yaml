@@ -71,7 +71,8 @@ services:
 volumes:
   # Admin sessions survive a deploy, so replacing the container does not log anyone out.
   sessions:
-  # reports.log (rejected report POSTs, kept for abuse stats) is a file, not stderr, so it needs a
-  # home that outlives the container. Every other log goes to stderr and `docker compose logs`.
+  # reports.log (rejected report POSTs, kept for abuse stats) and ai_usage.log (what Anthropic answers
+  # consumed) are files, not stderr, so they need a home that outlives the container. Every other log
+  # goes to stderr and `docker compose logs`.
   logs:
   database_data:

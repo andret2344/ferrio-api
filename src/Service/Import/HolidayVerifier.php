@@ -2,6 +2,7 @@
 
 namespace App\Service\Import;
 
+use App\Service\AnthropicUsageLog;
 use App\Service\WebSearchResults;
 use JsonException;
 use RuntimeException;
@@ -44,6 +45,7 @@ class HolidayVerifier
 	public function __construct(
 		private readonly HttpClientInterface $httpClient,
 		private readonly string              $anthropicApiKey,
+		private readonly AnthropicUsageLog   $usageLog,
 		?string                              $promptDir = null,
 	)
 	{
@@ -84,7 +86,9 @@ class HolidayVerifier
 					'max_tokens' => 16000,
 					'output_config' => ['effort' => 'medium'],
 					'fallbacks' => 'default',
-					'system' => $systemPrompt,
+					// The marker also makes the API cache search results between the steps of this very
+					// request, so a second search does not pay for the first one's results again.
+					'system' => [['type' => 'text', 'text' => $systemPrompt, 'cache_control' => ['type' => 'ephemeral']]],
 					'messages' => $messages,
 					'tools' => [self::WEB_SEARCH_TOOL],
 				],
@@ -95,6 +99,7 @@ class HolidayVerifier
 			if ($response->getStatusCode() !== 200) {
 				throw new RuntimeException((string)($result['error']['message'] ?? 'Unknown API error'));
 			}
+			$this->usageLog->record('verify', $result);
 			if (($result['stop_reason'] ?? null) === 'refusal') {
 				throw new RuntimeException('The model declined to check this holiday.');
 			}

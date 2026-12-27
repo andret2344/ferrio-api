@@ -5,6 +5,7 @@ paths:
   - "src/Controller/Admin/GenerateDescriptionController.php"
   - "src/Service/WebSearchResults.php"
   - "src/Service/GeneratedTextGuard.php"
+  - "src/Service/AnthropicUsageLog.php"
   - "src/Service/AdminMetricsService.php"
   - "config/prompts/**"
   - "templates/admin/holiday_detail.html.twig"
@@ -91,7 +92,11 @@ says rather than on recall; web search must be enabled for the organization in t
 fails. That has three consequences in the code: the answer is the run of `text` blocks after the last search (earlier
 text is the model announcing a search, and the answer may arrive in several blocks); a `pause_turn` is resumed
 up to `MAX_CONTINUATIONS` times by sending the paused content back; and the HTTP timeout is raised to 180 s, because a
-non-streaming request with searches stays silent far longer than the client's 60 s default. Before calling
+non-streaming request with searches stays silent far longer than the client's 60 s default. Both Anthropic
+callers (this one and `HolidayVerifier`) put `cache_control` on the system prompt - not for the prompt, which is short, but
+because one marker makes the API cache search results between the steps of the same request. That saves from the second
+search on and costs a little extra with one; `AnthropicUsageLog` writes the tokens, cache reads/writes and searches of
+every answer to `var/log/ai_usage.log` in production (in dev to the main log) to check it. Before calling
 Anthropic it releases the session (`$request->getSession()->save()`): sessions are locked files, and one left open
 would stall every other request of the admin's browser for those minutes. The detail page's Source description and per-translation sections each have AI sparkle buttons. The shared
 component lives in `assets/aiGenerate.ts` — `GenerateButton` takes an optional `enabled: () => boolean`

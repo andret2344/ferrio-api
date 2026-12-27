@@ -2,6 +2,7 @@ monolog:
   channels:
     - deprecation # Deprecations are logged in the dedicated "deprecation" channel when it exists
     - reports # Rejected report POSTs (bans, missing language/metadata, validation errors) — separate file for abuse stats
+    - ai_usage # Tokens, cache hits and web searches of every Anthropic answer, see AnthropicUsageLog
 
 when@dev:
   monolog:
@@ -41,7 +42,7 @@ when@prod:
         action_level: warning
         handler: nested
         excluded_http_codes: [ 404, 405 ]
-        channels: [ "!deprecation", "!reports" ]
+        channels: [ "!deprecation", "!reports", "!ai_usage" ]
         buffer_size: 50 # How many messages should be saved? Prevent memory leaks
       nested:
         type: stream
@@ -61,5 +62,11 @@ when@prod:
         type: stream
         channels: [ reports ]
         path: "%kernel.logs_dir%/reports.log"
+        level: info
+        formatter: monolog.formatter.json
+      ai_usage:
+        type: stream
+        channels: [ ai_usage ]
+        path: "%kernel.logs_dir%/ai_usage.log"
         level: info
         formatter: monolog.formatter.json

@@ -53,7 +53,8 @@ class GenerateDescriptionControllerTest extends WebTestCase
 		$this->assertSame('web_search', $this->capturedBody['tools'][0]['name']);
 		$this->assertStringContainsString('Boże Narodzenie', $this->capturedBody['messages'][0]['content']);
 		$this->assertStringContainsString('25.12', $this->capturedBody['messages'][0]['content']);
-		$this->assertStringContainsString('Ferrio', $this->capturedBody['system']);
+		$this->assertStringContainsString('Ferrio', $this->capturedBody['system'][0]['text']);
+		$this->assertSame(['type' => 'ephemeral'], $this->capturedBody['system'][0]['cache_control']);
 	}
 
 	public function testReturnsDescriptionInLanguage(): void
@@ -162,8 +163,8 @@ class GenerateDescriptionControllerTest extends WebTestCase
 
 		$this->assertResponseIsSuccessful();
 
-		$this->assertStringContainsString('Ferrio', $this->capturedBody['system']);
-		$this->assertStringContainsString('polsku', $this->capturedBody['system']);
+		$this->assertStringContainsString('Ferrio', $this->capturedBody['system'][0]['text']);
+		$this->assertStringContainsString('polsku', $this->capturedBody['system'][0]['text']);
 	}
 
 	public function testRequiresAuthentication(): void
@@ -444,7 +445,7 @@ class GenerateDescriptionControllerTest extends WebTestCase
 		$this->assertResponseIsSuccessful();
 		$data = json_decode($client->getResponse()->getContent(), true);
 		$this->assertSame($expected, $data['result']);
-		$this->assertStringContainsString('<result>', $this->capturedBody['system']);
+		$this->assertStringContainsString('<result>', $this->capturedBody['system'][0]['text']);
 	}
 
 	/** @return iterable<string, array{string, string, string, string}> */
