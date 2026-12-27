@@ -266,6 +266,10 @@ Two deploys: A removes every use (entity, repository, queries), B runs `DROP TAB
    by every distinct path every hour).
 2. **Narrowing or changing meaning** (`VARCHAR` to `INT`, `TEXT` to `JSON`): treat it as a rename -
    a new column of the new type, a copy with conversion, both written, then drop the old one.
+   Exception: text that already holds only JSON can become `JSON` in one deploy, marker ("the old
+   release reads and writes it as text"), when the old release never writes anything but valid JSON
+   or `NULL`. Turn blank text into `NULL` first; a row that is no JSON stops the `MODIFY` and keeps
+   its value. Example: `Version20261227130000`.
 
 ### Make a column nullable
 
