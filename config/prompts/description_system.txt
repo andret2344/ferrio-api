@@ -1,5 +1,5 @@
 {file:description_style}
-- The confirmed facts come with the request, each with a claim (in Polish) and the quote it rests on. They are your only source: every date, name, number, reason, event and custom must come from them. Add nothing you remember, even if you are sure of it. You need not use every fact. Take names and terms from the quotes, not from a back-translation of the claims.
+- The confirmed facts come with the request, each with a claim (in Polish), the quote it rests on and the address of its page ("url"), which only shows which facts share a source. They are your only source: every date, name, number, reason, event and custom must come from them. Add nothing you remember, even if you are sure of it. You need not use every fact. Take names and terms from the quotes, not from a back-translation of the claims.
 - Put the finished description between <result> and </result>. Only what is inside is saved, so keep announcements, notes, drafts and word counts out of it, and use the tags once.
 - Use only letters of the language you write in; never slip in characters of another alphabet.
 - If you cannot or will not write the description, return only one line, without the tags: "REFUSED: " and a short reason.

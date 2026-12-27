@@ -400,6 +400,8 @@ class GenerateDescriptionControllerTest extends WebTestCase
 		$this->assertSame(['result' => 'Opis o Hana Matsuri.', 'unsupported' => []], json_decode($client->getResponse()->getContent(), true));
 		$this->assertCount(2, $this->capturedBodies);
 		$this->assertStringContainsString('Opis o Hana Matsuri.', $this->capturedBodies[1]['messages'][0]['content']);
+		// The writer needs the address to tell what only one source mentions.
+		$this->assertStringContainsString('"url": "https://a.example.org"', $this->capturedBodies[0]['messages'][0]['content']);
 	}
 
 	public function testUncoveredSentencesAreGivenBackOnceAndWhatStaysIsReported(): void

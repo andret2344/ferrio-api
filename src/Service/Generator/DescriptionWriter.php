@@ -118,10 +118,14 @@ final readonly class DescriptionWriter
 		return PlainPunctuation::withoutEmphasis($text);
 	}
 
-	/** @param list<array{claim: string, quote: string, url: string}> $facts */
+	/**
+	 * The address goes along so that the writer can tell what only one source mentions.
+	 *
+	 * @param list<array{claim: string, quote: string, url: string}> $facts
+	 */
 	private static function describe(array $facts): string
 	{
-		return array_map(fn(array $fact) => ['claim' => $fact['claim'], 'quote' => $fact['quote']], $facts) |> self::encode(...);
+		return array_map(fn(array $fact) => ['claim' => $fact['claim'], 'quote' => $fact['quote'], 'url' => $fact['url']], $facts) |> self::encode(...);
 	}
 
 	/** @param list<array<string, string>> $items */
