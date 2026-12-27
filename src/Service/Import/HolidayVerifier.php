@@ -2,12 +2,11 @@
 
 namespace App\Service\Import;
 
-use App\Service\AnthropicTimeLimit;
-use App\Service\AnthropicUsageLog;
+use App\Service\Generator\AnthropicMessages;
+use App\Service\Generator\PromptTemplates;
 use App\Service\WebSearchResults;
 use JsonException;
 use RuntimeException;
-use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
  * Asks Claude, with Anthropic's server-side web search, whether a proposed holiday exists,
@@ -32,25 +31,18 @@ class HolidayVerifier
 	 */
 	private const array WEB_SEARCH_TOOL = ['type' => 'web_search_20260209', 'name' => 'web_search', 'max_uses' => 5];
 
-	private const int MAX_CONTINUATIONS = 3;
-
-	/** A non-streaming searched answer is slow and silent until it is done. */
-	private const int TIMEOUT_SECONDS = 180;
+	/** For the whole check, resumptions included: below the 300 seconds after which the web server cuts the request. */
+	private const int SECONDS = 270;
 
 	private const array EXISTS = ['yes', 'no', 'unclear'];
 	private const array CONFIDENCE = ['high', 'medium', 'low'];
 	private const array SOURCE_KINDS = ['authority', 'media', 'encyclopedia', 'calendar_blog', 'other'];
 
-	private readonly string $promptDir;
-
 	public function __construct(
-		private readonly HttpClientInterface $httpClient,
-		private readonly string              $anthropicApiKey,
-		private readonly AnthropicUsageLog   $usageLog,
-		?string                              $promptDir = null,
+		private readonly AnthropicMessages $anthropic,
+		private readonly PromptTemplates   $prompts,
 	)
 	{
-		$this->promptDir = $promptDir ?? dirname(__DIR__, 3) . '/config/prompts';
 	}
 
 	/**
@@ -60,7 +52,7 @@ class HolidayVerifier
 	 */
 	public function verify(string $name, array $dates): array
 	{
-		if ($this->anthropicApiKey === '') {
+		if (!$this->anthropic->isConfigured()) {
 			throw new RuntimeException('Anthropic API key is not configured.');
 		}
 
@@ -68,77 +60,17 @@ class HolidayVerifier
 		if ($dateList === '') {
 			$dateList = 'brak';
 		}
-		$userPrompt = strtr($this->loadPrompt('verify_user'), ['{name}' => $name, '{dates}' => $dateList]);
-		$systemPrompt = $this->loadPrompt('verify_system');
-
-		$messages = [['role' => 'user', 'content' => $userPrompt]];
-		$searchResults = [];
-		for ($continuation = 0; ; $continuation++) {
-			AnthropicTimeLimit::allow(self::TIMEOUT_SECONDS);
-			$response = $this->httpClient->request('POST', 'https://api.anthropic.com/v1/messages', [
-				'headers' => [
-					'x-api-key' => $this->anthropicApiKey,
-					'anthropic-version' => '2023-06-01',
-					// A declined request is re-run on a fallback model chosen by refusal category.
-					'anthropic-beta' => 'server-side-fallback-2026-07-01',
-					'content-type' => 'application/json',
-				],
-				'json' => [
-					'model' => self::MODEL,
-					'max_tokens' => 16000,
-					'output_config' => ['effort' => 'medium'],
-					'fallbacks' => 'default',
-					// The marker also makes the API cache search results between the steps of this very
-					// request, so a second search does not pay for the first one's results again.
-					'system' => [['type' => 'text', 'text' => $systemPrompt, 'cache_control' => ['type' => 'ephemeral']]],
-					'messages' => $messages,
-					'tools' => [self::WEB_SEARCH_TOOL],
-				],
-				'timeout' => self::TIMEOUT_SECONDS,
-			]);
-
-			$result = $response->toArray(false);
-			if ($response->getStatusCode() !== 200) {
-				throw new RuntimeException((string)($result['error']['message'] ?? 'Unknown API error'));
-			}
-			$this->usageLog->record('verify', $result);
-			if (($result['stop_reason'] ?? null) === 'refusal') {
-				throw new RuntimeException('The model declined to check this holiday.');
-			}
-			// Collected from every response, as a resumed turn may not repeat the searches it paused after.
-			$searchResults += WebSearchResults::collect($result['content'] ?? []);
-			if (($result['stop_reason'] ?? null) !== 'pause_turn' || $continuation >= self::MAX_CONTINUATIONS) {
-				break;
-			}
-			$messages = [
-				['role' => 'user', 'content' => $userPrompt],
-				['role' => 'assistant', 'content' => $result['content']],
-			];
-		}
-
-		$run = self::finalRun($result['content'] ?? []);
-		$text = trim(implode('', array_map(fn(array $block) => (string)($block['text'] ?? ''), $run)));
-		return self::normalize(self::decode($text), $searchResults);
-	}
-
-	/**
-	 * The answer is the run of text blocks after the last non-text block (search calls and results,
-	 * thinking); it may arrive split into several blocks, joined back by the caller.
-	 *
-	 * @param list<array<string, mixed>> $content
-	 * @return list<array<string, mixed>>
-	 */
-	private static function finalRun(array $content): array
-	{
-		$run = [];
-		foreach ($content as $block) {
-			if (($block['type'] ?? null) !== 'text') {
-				$run = [];
-				continue;
-			}
-			$run[] = $block;
-		}
-		return $run;
+		$userPrompt = $this->prompts->load('verify_user', ['{name}' => $name, '{dates}' => $dateList]);
+		$content = $this->anthropic->ask(
+			'verify',
+			$this->prompts->load('verify_system'),
+			[['role' => 'user', 'content' => $userPrompt]],
+			'medium',
+			self::SECONDS,
+			[self::WEB_SEARCH_TOOL],
+			self::MODEL,
+		);
+		return self::normalize(self::decode(AnthropicMessages::text($content)), WebSearchResults::collect($content));
 	}
 
 	/**
@@ -230,15 +162,5 @@ class HolidayVerifier
 			return null;
 		}
 		return $value;
-	}
-
-	private function loadPrompt(string $name): string
-	{
-		$path = $this->promptDir . '/' . $name . '.txt';
-		$template = file_get_contents($path);
-		if ($template === false) {
-			throw new RuntimeException(sprintf('Prompt template not found: %s', $path));
-		}
-		return $template;
 	}
 }

@@ -10,7 +10,7 @@ use Symfony\Contracts\HttpClient\Exception\TimeoutExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
- * Asks Claude for the holiday generator: one turn, resumed when the server pauses it (`pause_turn`).
+ * Asks Claude for the holiday generator and the import "Check": one turn, resumed when the server pauses it (`pause_turn`).
  * Everything that goes wrong comes out as an AnthropicFailure with a sentence for the admin.
  */
 class AnthropicMessages
@@ -43,13 +43,14 @@ class AnthropicMessages
 	 * @param string $effort low, medium, high...
 	 * @param int $seconds how long the whole turn may take, resumptions included
 	 * @param list<array<string, mixed>> $tools
+	 * @param string $model the generator's unless the caller needs another
 	 * @return list<array<string, mixed>> the content blocks of the whole turn
 	 * @throws AnthropicFailure
 	 */
-	public function ask(string $purpose, string $system, array $messages, string $effort, int $seconds, array $tools = []): array
+	public function ask(string $purpose, string $system, array $messages, string $effort, int $seconds, array $tools = [], string $model = self::MODEL): array
 	{
 		$body = [
-			'model' => self::MODEL,
+			'model' => $model,
 			'max_tokens' => self::MAX_TOKENS,
 			'output_config' => ['effort' => $effort],
 			'fallbacks' => 'default',
@@ -169,7 +170,7 @@ class AnthropicMessages
 			throw new AnthropicFailure('The model ran out of room and its text is cut off. Try again.');
 		}
 		if ($stopReason === 'refusal') {
-			throw new AnthropicFailure('The model refused to write this text.');
+			throw new AnthropicFailure('The model refused to answer.');
 		}
 	}
 }

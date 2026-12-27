@@ -93,10 +93,10 @@ folded facts with links.
 `source_description`, as a foreign name alone is ambiguous. For descriptions the Polish text is ignored on purpose: it would be a
 second, unconfirmed source.
 
-`AnthropicMessages` is the generator's only way to Anthropic: model, effort, fallbacks, `pause_turn` (everything produced so far
+`AnthropicMessages` is the only way to Anthropic, for the generator and the import "Check" (`HolidayVerifier`): model, effort, fallbacks, `pause_turn` (everything produced so far
 goes back as one assistant message), time budget per turn, `AnthropicTimeLimit::allow` before every call (PHP's own 30 s
-limit), errors as `AnthropicFailure` with a sentence for the admin. `HolidayVerifier` still has its own call; a new caller must
-raise the time limit too. The controller releases the session (`$request->getSession()->save()`) first: sessions are locked files.
+limit), errors as `AnthropicFailure` with a sentence for the admin. A request's budgets must add up to less than the web
+server's 300 s. The controller releases the session (`$request->getSession()->save()`) first: sessions are locked files.
 Web search and web fetch must be enabled for the organization in the Claude Console, or the request fails.
 
 A floating holiday has no date of its own, so `describeDate()` gives the prompts its rule as written and the date it gives this

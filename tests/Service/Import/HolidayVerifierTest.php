@@ -3,6 +3,8 @@
 namespace App\Tests\Service\Import;
 
 use App\Service\AnthropicUsageLog;
+use App\Service\Generator\AnthropicMessages;
+use App\Service\Generator\PromptTemplates;
 use App\Service\Import\HolidayVerifier;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -85,20 +87,26 @@ class HolidayVerifierTest extends TestCase
 				['type' => 'web_search_result', 'url' => 'https://example.org/kot', 'title' => 'Kot'],
 			]],
 		];
+		$pausedAgain = [['type' => 'server_tool_use', 'name' => 'web_search']];
 		$verdict = json_encode(['exists' => 'yes', 'confidence' => 'medium', 'summary' => 'x', 'sources' => [
 			['url' => 'https://example.org/kot', 'kind' => 'media'],
 		]]);
 		$responses = [
 			new MockResponse(json_encode(['stop_reason' => 'pause_turn', 'content' => $paused])),
+			new MockResponse(json_encode(['stop_reason' => 'pause_turn', 'content' => $pausedAgain])),
 			new MockResponse(self::answer([['type' => 'text', 'text' => $verdict]])),
 		];
-		$verifier = new HolidayVerifier(new MockHttpClient(function () use (&$responses): MockResponse {
+		$verifier = self::verifierWith(new MockHttpClient(function (string $method, string $url, array $options) use (&$responses): MockResponse {
+			$this->capturedBody = json_decode($options['body'], true);
 			return array_shift($responses);
-		}), 'test-key', new AnthropicUsageLog(new NullLogger()));
+		}));
 
 		$result = $verifier->verify('Dzień Kota', []);
 
 		self::assertTrue($result['sources'][0]['searched']);
+		// Everything found before both pauses goes back, not only what the last response brought.
+		self::assertSame(['user', 'assistant'], array_column($this->capturedBody['messages'], 'role'));
+		self::assertSame([...$paused, ...$pausedAgain], $this->capturedBody['messages'][1]['content']);
 	}
 
 	public function testAFailedSearchContributesNoResults(): void
@@ -172,14 +180,14 @@ class HolidayVerifierTest extends TestCase
 			set_time_limit(0);
 		}
 
-		self::assertSame(210, $limit);
+		self::assertSame(300, $limit);
 	}
 
 	public function testMissingApiKeyIsReportedWithoutARequest(): void
 	{
-		$verifier = new HolidayVerifier(new MockHttpClient(function (): MockResponse {
+		$verifier = self::verifierWith(new MockHttpClient(function (): MockResponse {
 			self::fail('No request expected.');
-		}), '', new AnthropicUsageLog(new NullLogger()));
+		}), '');
 
 		$this->expectException(RuntimeException::class);
 		$verifier->verify('Dzień Kota', []);
@@ -208,6 +216,12 @@ class HolidayVerifierTest extends TestCase
 			$this->capturedHeaders = $options['headers'];
 			return $response;
 		});
-		return new HolidayVerifier($client, 'test-key', new AnthropicUsageLog(new NullLogger()));
+		return self::verifierWith($client);
+	}
+
+	private static function verifierWith(MockHttpClient $client, string $apiKey = 'test-key'): HolidayVerifier
+	{
+		$anthropic = new AnthropicMessages($client, new AnthropicUsageLog(new NullLogger()), new NullLogger(), $apiKey);
+		return new HolidayVerifier($anthropic, new PromptTemplates());
 	}
 }
