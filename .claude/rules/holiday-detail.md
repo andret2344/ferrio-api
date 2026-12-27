@@ -82,7 +82,7 @@ Both tools of `FactFinder` are called with `allowed_callers: ['direct']`. **Do n
 model would read filtered output, and its quotes would no longer be comparable with the pages in the response. A PDF arrives as
 base64 and cannot be checked, so it counts as not opened. `sources` (at most `MAX_SOURCES`) are the pages the facts come from, the
 holiday's own Source URL `recommended` when a fact stands on it (else the page with most facts), then other search results. The
-page sends its Source URLs as `source_urls` (at most `MAX_SAVED_URLS`) and the model opens them before it searches; they go in
+page sends its Source URLs as `source_urls` (at most `MAX_SAVED_URLS`, without PDFs and addresses over web fetch's 250 characters) and the model opens them before it searches; they go in
 the user message, as web fetch refuses an address that stands only in the system prompt. `date_note` says where the sources disagree with the date - shown,
 **never applied**.
 

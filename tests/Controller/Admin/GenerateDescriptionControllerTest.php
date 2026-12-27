@@ -536,6 +536,47 @@ class GenerateDescriptionControllerTest extends WebTestCase
 		$this->assertStringEndsWith("Strony zapisane przy tym święcie:\n- https://un.example.org/cats/\n", $this->capturedBodies[0]['messages'][0]['content']);
 	}
 
+	public function testOnlyThreeSavedPagesThatCanBeCheckedAreSent(): void
+	{
+		$client = $this->createAuthenticatedClient(new MockResponse(self::answer('{"facts": []}')));
+		$longest = str_pad('https://long.example.org/', 250, 'a');
+
+		$this->findFacts($client, ['source_urls' => [
+			$longest . 'a',
+			'https://a.example.org/act.PDF?download=1',
+			'https://a.example.org/act.pdf',
+			$longest,
+			'https://b.example.org/pdf',
+			'https://c.example.org',
+			'https://d.example.org',
+		]]);
+
+		$this->assertStringEndsWith(
+			"Strony zapisane przy tym święcie:\n- $longest\n- https://b.example.org/pdf\n- https://c.example.org\n",
+			$this->capturedBodies[0]['messages'][0]['content']
+		);
+	}
+
+	public function testASavedPageWithoutAFactIsNotRecommended(): void
+	{
+		$client = $this->createAuthenticatedClient(new MockResponse(json_encode(['stop_reason' => 'end_turn', 'content' => [
+			self::page('https://saved.example.org', 'This page is about dogs.'),
+			self::page('https://one.example.org', 'The Assembly proclaimed the day of cats.'),
+			self::page('https://two.example.org', 'Cats have their own day. It is marked with parades in every town.'),
+			['type' => 'text', 'text' => json_encode(['facts' => [
+				['claim' => 'Ogłosiło je Zgromadzenie.', 'quote' => 'The Assembly proclaimed the day', 'url' => 'https://one.example.org'],
+				['claim' => 'Koty mają święto.', 'quote' => 'Cats have their own day.', 'url' => 'https://two.example.org'],
+				['claim' => 'Są parady.', 'quote' => 'It is marked with parades', 'url' => 'https://two.example.org'],
+			], 'date_note' => null])],
+		]])));
+
+		$this->findFacts($client, ['source_urls' => ['https://saved.example.org']]);
+
+		$sources = json_decode($client->getResponse()->getContent(), true)['sources'];
+		$this->assertSame(['https://two.example.org', 'https://one.example.org'], array_column($sources, 'url'));
+		$this->assertSame([true, false], array_column($sources, 'recommended'));
+	}
+
 	public function testWithoutASavedPageThePromptHasNoTraceOfOne(): void
 	{
 		$client = $this->createAuthenticatedClient(new MockResponse(self::answer('{"facts": []}')));

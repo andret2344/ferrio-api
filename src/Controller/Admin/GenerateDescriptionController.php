@@ -45,7 +45,9 @@ class GenerateDescriptionController extends AbstractController
 
 	/** Fewer than the pages FactFinder may open, so that some are left for what its search finds. */
 	private const int MAX_SAVED_URLS = 3;
-	private const int MAX_URL_LENGTH = 2048;
+
+	/** Anthropic's web fetch refuses a longer address, and a refused one still uses up a fetch. */
+	private const int MAX_URL_LENGTH = 250;
 
 	public function __construct(
 		private readonly EntityManagerInterface $entityManager,
@@ -177,7 +179,8 @@ class GenerateDescriptionController extends AbstractController
 	}
 
 	/**
-	 * The Source URLs on the page that can be opened, each once.
+	 * The Source URLs on the page worth opening, each once. A PDF is not: FetchedPages cannot check a
+	 * quote from it, and web fetch does not cap its tokens.
 	 *
 	 * @return list<string>
 	 */
@@ -188,9 +191,14 @@ class GenerateDescriptionController extends AbstractController
 		}
 		$usable = array_filter(
 			$listed,
-			fn(mixed $url) => is_string($url) && strlen($url) <= self::MAX_URL_LENGTH && WebSearchResults::isHttpUrl($url)
+			fn(mixed $url) => is_string($url) && strlen($url) <= self::MAX_URL_LENGTH && WebSearchResults::isHttpUrl($url) && !self::isPdf($url)
 		);
 		return array_slice(array_values(array_unique($usable)), 0, self::MAX_SAVED_URLS);
+	}
+
+	private static function isPdf(string $url): bool
+	{
+		return preg_match('/\.pdf(?:[?#]|$)/i', $url) === 1;
 	}
 
 	/**
