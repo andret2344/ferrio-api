@@ -15,7 +15,7 @@ Co zebrać:
 - niczego z pamięci. Krótka lista prawdziwych faktów jest dobrym wynikiem, a brak genezy nie jest błędem.
 
 Każdy fakt ma trzy pola:
-- "claim": jedno zdanie po polsku, nie więcej niż wynika z cytatu. Naturalną polszczyzną, bez kalk: "broadcaster" to prezenter, a nie "nadawca", "inclusive" to otwarty, a nie "włączający";
+- "claim": jedno zdanie po polsku, nie więcej niż wynika z cytatu. Naturalną polszczyzną, bez kalk: "broadcaster" o osobie to prezenter, a "nadawca" tylko o stacji lub firmie, "inclusive" to otwarty, a nie "włączający";
 - "quote": jeden ciągły fragment strony, przepisany co do słowa w jej języku, bez skrótów i wielokropków, najlepiej jedno zdanie. Każdy rok, liczba i nazwisko z "claim" musi być w cytacie. Program porównuje cytat z tekstem strony i odrzuca fakt, którego tam nie znajdzie;
 - "url": adres tej strony.
 

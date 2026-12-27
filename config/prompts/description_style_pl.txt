@@ -11,5 +11,5 @@ Zasady:
 - Sam zwykły tekst: bez gwiazdek i innych znaczników wokół tytułów i obcych słów.
 - Unikaj bezpośrednich zwrotów do czytelnika (nie komplikuj odmiany przez osoby).
 - NIE zawieraj daty w opisie.
-- Pisz po polsku, naturalnie. Obcych słów nie tłumacz dosłownie: "broadcaster" to prezenter, a nie "nadawca", "inclusive" to otwarty, a nie "włączający".
+- Pisz po polsku, naturalnie. Obcych słów nie tłumacz dosłownie: "broadcaster" o osobie to prezenter, a "nadawca" tylko o stacji lub firmie, "inclusive" to otwarty, a nie "włączający".
 - Sprawdź poprawność słów i unikaj błędów i nieistniejących słów.
