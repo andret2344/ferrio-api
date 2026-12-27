@@ -34,7 +34,7 @@ class HolidayVerifier
 
 	private const int MAX_CONTINUATIONS = 3;
 
-	/** Same reason as in GenerateDescriptionController: a non-streaming searched answer is slow. */
+	/** A non-streaming searched answer is slow and silent until it is done. */
 	private const int TIMEOUT_SECONDS = 180;
 
 	private const array EXISTS = ['yes', 'no', 'unclear'];

@@ -46,6 +46,22 @@ function pendingPost(): (data: unknown) => void {
     return data => resolve(data);
 }
 
+const FACTS = {
+    facts: [{claim: 'Kot ma święto.', quote: 'Cats have their own day.', url: 'https://example.org/a'}],
+    rejected: 1,
+    sources: [{url: 'https://example.org/a', title: 'A', recommended: true}],
+    date_note: null as string | null,
+};
+
+/** Answers the search for facts at once, every other request with `data`. */
+function answerWith(data: unknown, facts: unknown = FACTS): void {
+    post.mockImplementation(async url => ({data: url === '/admin/api/generate/facts' ? facts : data}));
+}
+
+function urls(): string[] {
+    return post.mock.calls.map(([url]) => url);
+}
+
 function lastPayload(): Record<string, any> {
     return post.mock.calls[post.mock.calls.length - 1][1] as Record<string, any>;
 }
@@ -154,6 +170,7 @@ describe('AI buttons', () => {
         await open();
         const button = byId<HTMLButtonElement>('source-description-ai');
         const field = byId<HTMLTextAreaElement>('source-description');
+        post.mockResolvedValueOnce({data: FACTS});
         const answer = pendingPost();
         button.click();
         await settle();
@@ -166,7 +183,7 @@ describe('AI buttons', () => {
         expect(button.disabled).toBe(true);
         expect(field.disabled).toBe(true);
 
-        answer({result: 'Nowy opis.', sources: [], date_note: null});
+        answer({result: 'Nowy opis.', unsupported: []});
         await settle();
         expect(button.disabled).toBe(false);
         expect(field.disabled).toBe(false);
@@ -188,6 +205,7 @@ describe('AI buttons', () => {
         };
         expect([save().disabled, remove.disabled, leaving()]).toEqual([false, false, false]);
 
+        post.mockResolvedValueOnce({data: FACTS});
         const first = pendingPost();
         byId<HTMLButtonElement>('source-description-ai').click();
         await settle();
@@ -202,7 +220,7 @@ describe('AI buttons', () => {
         expect(click.defaultPrevented).toBe(true);
         expect(leaving()).toBe(true);
 
-        first({result: 'Opis.', sources: []});
+        first({result: 'Opis.', unsupported: []});
         await settle();
         expect([save().disabled, remove.disabled, leaving()]).toEqual([true, true, true]);
 
@@ -228,19 +246,20 @@ describe('AI buttons', () => {
 
     it('send the date or the rule, the name, the type and the country', async () => {
         await open({translations: {en: {name: 'Cat Day', description: null}}});
-        post.mockResolvedValue({data: {result: 'x'}});
+        answerWith({result: 'x', unsupported: []});
         role<HTMLButtonElement>(section('en'), 'ai-description').click();
         await settle();
+        expect(post).toHaveBeenCalledWith('/admin/api/generate/facts', {day: 15, month: 8, name: 'Dzień Kota', country: 'PL'});
         expect(post).toHaveBeenCalledWith('/admin/api/generate', {
             day: 15, month: 8, type: 'description', name: 'Cat Day', language: 'English', country: 'PL',
-            source_name: 'Dzień Kota', source_description: 'Opis.',
+            source_name: 'Dzień Kota', facts: FACTS.facts,
         });
 
         await open({kind: 'floating', algorithmArgs: '{"offset": 60}'});
         byId<HTMLButtonElement>('source-description-ai').click();
         await settle();
         expect(lastPayload()).toEqual({
-            algorithm: 'easter_offset', algorithm_args: {offset: 60}, type: 'description_pl', name: 'Dzień Kota', country: 'PL',
+            algorithm: 'easter_offset', algorithm_args: {offset: 60}, type: 'description_pl', name: 'Dzień Kota', country: 'PL', facts: FACTS.facts,
         });
     });
 
@@ -255,11 +274,7 @@ describe('AI buttons', () => {
 
     it('offer the sources under the URL field without writing into it, and show a date note', async () => {
         await open();
-        post.mockResolvedValue({data: {
-            result: 'Opis.',
-            sources: [{url: 'https://example.org/a', title: 'A', recommended: true}],
-            date_note: 'Sources say 16 August.',
-        }});
+        answerWith({result: 'Opis.', unsupported: []}, {...FACTS, date_note: 'Sources say 16 August.'});
         byId<HTMLButtonElement>('source-description-ai').click();
         await settle();
         const suggestions = byId('source-url-suggestions');
@@ -270,6 +285,71 @@ describe('AI buttons', () => {
         Array.from(suggestions.querySelectorAll('button')).find(b => b.textContent === 'Use')!.click();
         expect(byId<HTMLInputElement>('source-url').value).toBe('https://example.org/a');
         expect(save().disabled).toBe(false);
+    });
+});
+
+describe('Facts', () => {
+    const generate = async (button: HTMLElement): Promise<void> => {
+        button.click();
+        await settle();
+    };
+
+    it('are looked for once for every language, and again when the holiday changes', async () => {
+        await open({translations: {en: {name: 'Cat Day', description: null}}});
+        answerWith({result: 'x', unsupported: []});
+        await generate(byId('source-description-ai'));
+        await generate(role(section('en'), 'ai-description'));
+        expect(urls()).toEqual(['/admin/api/generate/facts', '/admin/api/generate', '/admin/api/generate']);
+
+        type(byId('meta-day'), '16');
+        await generate(byId('source-description-ai'));
+        expect(urls().slice(3)).toEqual(['/admin/api/generate/facts', '/admin/api/generate']);
+    });
+
+    it('are shared by two descriptions generated at the same time', async () => {
+        await open({translations: {en: {name: 'Cat Day', description: null}}});
+        answerWith({result: 'x', unsupported: []});
+        byId('source-description-ai').click();
+        role(section('en'), 'ai-description').click();
+        await settle();
+        expect(urls().filter(url => url === '/admin/api/generate/facts')).toHaveLength(1);
+    });
+
+    it('are looked for again after a failed search, which writes nothing', async () => {
+        await open();
+        post.mockRejectedValueOnce({response: {data: {error: 'No fact could be confirmed.'}}});
+        await generate(byId('source-description-ai'));
+        expect(vi.mocked(showToast)).toHaveBeenLastCalledWith('danger', 'No fact could be confirmed.', 10000);
+        expect(urls()).toEqual(['/admin/api/generate/facts']);
+
+        answerWith({result: 'Nowy.', unsupported: []});
+        await generate(byId('source-description-ai'));
+        expect(byId<HTMLTextAreaElement>('source-description').value).toBe('Nowy.');
+    });
+
+    it('are listed with the sentences they do not cover, as text only', async () => {
+        await open();
+        answerWith({result: 'x', unsupported: [{sentence: 'Założył je <b>Jan</b>.', reason: 'brak w faktach'}]});
+        await generate(byId('source-description-ai'));
+        const report = byId('source-fact-report');
+        expect(report.classList.contains('d-none')).toBe(false);
+        expect(report.querySelector('.fact-report-warning')!.textContent).toContain('Założył je <b>Jan</b>. - brak w faktach');
+        expect(report.querySelector('b')).toBeNull();
+        expect(report.querySelector('summary')!.textContent).toBe('Facts found: 1, dropped without a confirmed quote: 1');
+        expect(report.querySelector('a')!.getAttribute('href')).toBe('https://example.org/a');
+
+        answerWith({result: 'x', unsupported: []});
+        report.querySelector('button')!.click();
+        await settle();
+        expect(urls().filter(url => url === '/admin/api/generate/facts')).toHaveLength(2);
+        expect(report.querySelector('.fact-report-ok')).not.toBeNull();
+    });
+
+    it('say so when the text could not be checked', async () => {
+        await open();
+        answerWith({result: 'x', unsupported: null});
+        await generate(byId('source-description-ai'));
+        expect(byId('source-fact-report').querySelector('.fact-report-warning')!.textContent).toContain('the check failed');
     });
 });
 

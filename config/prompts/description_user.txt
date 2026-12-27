@@ -1,2 +1,5 @@
 Write a description for the holiday "{name}" celebrated {date}. Country context: {country}. Write in {language}.
 Do NOT include the holiday name, date, or any title/header. Inside the tags, start directly with the description text.{source}
+<facts>
+{facts}
+</facts>

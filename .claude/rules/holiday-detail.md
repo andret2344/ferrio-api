@@ -3,6 +3,7 @@ paths:
   - "src/Controller/Admin/AdminController.php"
   - "src/Controller/Admin/AdminApiController.php"
   - "src/Controller/Admin/GenerateDescriptionController.php"
+  - "src/Service/Generator/**"
   - "src/Service/WebSearchResults.php"
   - "src/Service/GeneratedTextGuard.php"
   - "src/Service/AnthropicUsageLog.php"
@@ -58,49 +59,52 @@ Date (for fixed) / algorithm + algorithmArgs (for floating) are intentionally le
 before saving. Conversion is non-destructive: it copies into a brand-new metadata row of the opposite kind, leaving
 the original untouched.
 
-`GenerateDescriptionController` (`POST /admin/api/generate`) calls the Anthropic API (Claude Sonnet 4.6) to generate
-holiday content. It accepts `{name, type?, language?}` plus the date - `{day, month}` for a fixed holiday,
-`{algorithm, algorithm_args}` for a floating one - and returns `{result, sources, date_note}` (or `{error}`). A floating
-holiday has no date of its own (the page used to send `1.01` for all of them), so `describeDate()` gives the prompts
-its rule as written (`Algorithm::label()` plus the JSON args) and the date `AlgorithmResolver` computes for the
-current year, or a note that the rule gives none. The Polish description prompt also asks for a `DATE: ok | <note>`
-line comparing that date or rule with the sources; a note comes back as `date_note` and is shown under the
-description (`.ai-date-note`) - **never applied**: blogs disagree, the date stays the admin's call. `sources` (at most `MAX_SOURCES`, each `{url, title, recommended}`) are pages the web search actually
-returned: first the one the model names on the `SOURCE: <url>` last line the description prompts ask for -
-`recommended`, and only when the search really returned it (`WebSearchResults::find`, which tolerates a trailing
-slash) - then other results in search order. The `SOURCE` and `DATE` lines are always cut off the text, in either
-order (`splitControlLines`), and the text of every type then goes through `PlainPunctuation` (`„”“` -> `"`, `’‘‚` -> `'`,
-every dash -> `-`, `…` -> `...`; guillemets stay) - in code, because a prompt rule only makes the marks rarer. **Do not go back to
-citations:** `web_search_20260209` filters its results through code execution and the answer written from that output
-carries no citations at all, so the result blocks (`WebSearchResults::collect`, accumulated across `pause_turn`
-continuations) are the only record of what the search found. The prompts ask for the text between `<result>` tags and
-`taggedResult()` keeps only that, so a remark before it ("I have enough information...") no longer costs the whole paid
-answer; an answer without tags is judged whole. Last, `GeneratedTextGuard` decides whether the answer is a text at all: a refusal,
-working notes ("Here is the final description:", `---`), letters of another alphabet inside words, and - in the
-controller - an answer cut off by `max_tokens` or a name with an explanation come back as `{error}` with the reason,
-never as `result`. All of these were once saved as public descriptions. The prompts give the model a `REFUSED: <reason>`
-line to refuse with. A translation also sends `source_name` and `source_description` (the Polish text): a foreign name
-alone is ambiguous and gave descriptions of other holidays; the prompt uses them to identify the holiday, not as facts.
-`sources` is empty for `type: name` - the link belongs to
-the description, not to a translated name. `type`
-selects the prompt set: `description_pl` (default, Polish description), `description` (English-style description), or
-`name` (translates a Polish holiday name into the target `language`). The system prompts enforce Ferrio's copywriting
-style (150-250 words, informative tone) and live in `config/prompts/`. The API key is configured via `ANTHROPIC_API_KEY`
-env var. Every request carries Anthropic's server-side web search (`web_search_20260209`, `max_uses` 3) and the system
-prompts tell Claude to look the holiday up before writing, so descriptions and translated names rest on what the web
-says rather than on recall; web search must be enabled for the organization in the Claude Console, or the request
-fails. That has three consequences in the code: the answer is the run of `text` blocks after the last search (earlier
-text is the model announcing a search, and the answer may arrive in several blocks); a `pause_turn` is resumed
-up to `MAX_CONTINUATIONS` times by sending the paused content back; and the HTTP timeout is raised to 180 s, because a
-non-streaming request with searches stays silent far longer than the client's 60 s default. PHP's own `max_execution_time`
-(30 s, waiting included) would end the request sooner, so both callers raise it with `AnthropicTimeLimit::allow` before every
-call; a new caller must too. A connection that fails or times out comes back as `{error}` and is logged. Both Anthropic
-callers (this one and `HolidayVerifier`) put `cache_control` on the system prompt - not for the prompt, which is short, but
-because one marker makes the API cache search results between the steps of the same request. That saves from the second
-search on and costs a little extra with one; `AnthropicUsageLog` writes the tokens, cache reads/writes and searches of
-every answer to `var/log/ai_usage.log` in production (in dev to the main log) to check it. Before calling
-Anthropic it releases the session (`$request->getSession()->save()`): sessions are locked files, and one left open
-would stall every other request of the admin's browser for those minutes. The detail page's Source description and per-translation sections each have AI sparkle buttons. The shared
+### AI generation
+
+A description takes two requests, because one would outlive the 300 s after which nginx and the host's Apache cut it:
+
+1. `POST /admin/api/generate/facts` - `FactFinder`: the model searches, opens pages (`web_fetch`) and returns facts as JSON,
+   each `{claim, quote, url}`. `FetchedPages` drops in code every fact whose quote is not on a page that was really opened
+   (compared as lower-case words, so links, footnotes and punctuation do not matter), and `FactFinder` drops one whose claim
+   names a year the quote lacks. Returns `{facts, rejected, sources, date_note}`; no confirmed fact is an `{error}`.
+2. `POST /admin/api/generate` with those `facts` - `DescriptionWriter`: writes without any web access, then a separate
+   request (`check_system.txt`) lists sentences the facts do not cover. They go back to the writer once; what is still uncovered
+   comes back as `unsupported` (`null` when the check itself failed - the paid text is returned anyway).
+
+Both tools of `FactFinder` are called with `allowed_callers: ['direct']`. **Do not go back to the default** (code execution): the
+model would read filtered output, and its quotes would no longer be comparable with the pages in the response. A PDF arrives as
+base64 and cannot be checked, so it counts as not opened. `sources` (at most `MAX_SOURCES`) are the pages the facts come from, the
+one with most facts `recommended`, then other search results. `date_note` says where the sources disagree with the date - shown,
+**never applied**.
+
+The page keeps the facts in `FactStore` (`assets/holidayDetail/FactStore.ts`): Polish and every translation are written from the
+same ones, so they cannot contradict each other and the search is paid once. A changed Polish name, date or country, a failed
+search and "Search again and rewrite" ask anew. The `.fact-report` block under a description shows the uncovered sentences and the
+folded facts with links.
+
+`type: name` (translates the Polish name, one request with its own web search) needs no facts; it also sends `source_name` and
+`source_description`, as a foreign name alone is ambiguous. For descriptions the Polish text is ignored on purpose: it would be a
+second, unconfirmed source.
+
+`AnthropicMessages` is the generator's only way to Anthropic: model, effort, fallbacks, `pause_turn` (everything produced so far
+goes back as one assistant message), time budget per turn, `AnthropicTimeLimit::allow` before every call (PHP's own 30 s
+limit), errors as `AnthropicFailure` with a sentence for the admin. `HolidayVerifier` still has its own call; a new caller must
+raise the time limit too. The controller releases the session (`$request->getSession()->save()`) first: sessions are locked files.
+Web search and web fetch must be enabled for the organization in the Claude Console, or the request fails.
+
+A floating holiday has no date of its own, so `describeDate()` gives the prompts its rule as written and the date it gives this
+year. The text is taken from between `<result>` tags (`TaggedAnswer`), then goes through `PlainPunctuation::apply`,
+`GeneratedTextGuard` (refusal, working notes, letters of another alphabet - reported as `{error}`, never returned) and
+`PlainPunctuation::withoutEmphasis` (`*title*` -> `title`; after the guard, which reads those asterisks). The style rules
+(`description_style*.txt`, 60-250 words, as long as the facts allow) are shared with agents through `/agent/vocabulary`, so
+the generator's own contract stays in `description_system*.txt`. **Do not put a minimum of 150 words or required curiosities
+back**: that is what made the model fill gaps with inventions.
+
+`AnthropicUsageLog` writes tokens, cache reads/writes, searches and fetches of every answer to `var/log/ai_usage.log` in production,
+by purpose (`facts`, `description_pl`, `description`, `check`, `name`, `verify`). `cache_control` on the system prompt makes the API
+cache search results and pages between the steps of the same request.
+
+The detail page's Source description and per-translation sections each have AI sparkle buttons. The shared
 component lives in `assets/aiGenerate.ts` — `GenerateButton` takes an optional `enabled: () => boolean`
 predicate and derives `disabled` in `render()` from it and from whether its request runs. While a generation
 runs, its button and the field it writes into (lent to it as `target`) stay disabled and no `render()` can
@@ -121,7 +125,7 @@ The Source section and every translation also carry a **Source URL** field, the 
 already served publicly by v2 and v3, so it needs no API change. The page prefills it from the DB. A description AI
 button **never writes into it**: it lists the returned `sources` under the field (`.url-suggestions`, built in
 `aiGenerate.ts` with `textContent`, never markup), the model's pick marked "AI pick", each with Visit and Use. Only Use
-fills the field. A page the model names is no proof the text rests on it, which is why the admin opens and picks it.
+fills the field: the admin opens the page and picks it.
 A "Visit URL" link next to the field appears only while the value matches a deliberately loose `https?://`
 pattern (`VISIT_URL_PATTERN` in `holidayDetail/UrlField.ts`). Rows the admin creates store an empty URL as `''`, as they always
 have.

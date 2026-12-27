@@ -2188,6 +2188,41 @@ table.reports-table thead th.sortable {
   }
 }
 
+// What an AI description rests on: uncovered sentences and the facts (assets/aiGenerate.ts)
+.fact-report {
+  margin-top: 8px;
+  padding: 8px 10px;
+  background-color: #0c0c24;
+  border: 1px solid #1a1a3a;
+  border-radius: 10px;
+  color: #c0c0f0;
+  font-size: 13px;
+
+  ul {
+    margin: 4px 0;
+    padding-left: 18px;
+  }
+
+  li + li {
+    margin-top: 4px;
+  }
+
+  summary,
+  .fact-report-ok,
+  .fact-report-quote {
+    color: #9a9aba;
+    font-size: 12px;
+  }
+
+  .fact-report-warning {
+    color: #f0d090;
+  }
+
+  a {
+    color: #f0b840;
+  }
+}
+
 // Source URL suggestions after an AI description (assets/aiGenerate.ts)
 .url-suggestions {
   margin-top: 8px;

@@ -21,7 +21,7 @@ class AnthropicUsageLogTest extends TestCase
 				'cache_creation_input_tokens' => 7345,
 				'cache_read_input_tokens' => 7123,
 				'output_tokens' => 603,
-				'server_tool_use' => ['web_search_requests' => 2],
+				'server_tool_use' => ['web_search_requests' => 2, 'web_fetch_requests' => 3],
 			],
 		]);
 
@@ -34,6 +34,7 @@ class AnthropicUsageLogTest extends TestCase
 			'cache_read_input_tokens' => 7123,
 			'output_tokens' => 603,
 			'web_searches' => 2,
+			'web_fetches' => 3,
 		], $handler->getRecords()[0]->context);
 	}
 

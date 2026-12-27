@@ -101,6 +101,8 @@ Breaking one of these is a bug, whatever the tests say:
 - `AdminNavRuntime::counts` - sidebar badge counts; `assets/sidebarCounts.ts` - refreshing them without a reload.
 - `PlainPunctuation` - the quotes, dashes and ellipsis of every name and description that comes from AI (generator,
   agent proposals and corrections); enforced in code, not in the prompts. What the admin types is left alone.
+- `FactFinder` + `FetchedPages` - what a generated description may state: only facts whose quote stands on a page the model
+  opened. `DescriptionWriter` writes from them, `AnthropicMessages` makes the generator's calls.
 - `GeneratedTextGuard` - whether an answer of the generator is a holiday text at all, and not a refusal, working notes or
   words with letters of another alphabet.
 

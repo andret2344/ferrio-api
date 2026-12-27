@@ -1,0 +1,6 @@
+<facts>
+{facts}
+</facts>
+<description>
+{text}
+</description>

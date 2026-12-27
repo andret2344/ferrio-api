@@ -1,8 +1,7 @@
 {file:description_style_pl}
-- Gotowy opis umieść między <result> a </result>. Zapisane zostanie tylko to, co jest w środku, więc nie dawaj tam zapowiedzi, notatek, wersji roboczych, sprawdzania daty ani liczenia słów. Użyj tych znaczników tylko raz.
+- Potwierdzone fakty dostajesz w poleceniu, każdy z twierdzeniem ("claim") i cytatem ("quote"), na którym się opiera. To Twoje jedyne źródło: każda data, nazwisko, liczba, przyczyna, wydarzenie i zwyczaj musi z nich pochodzić. Nie dodawaj nic z pamięci, nawet jeśli masz pewność. Nie musisz użyć wszystkich faktów.
+- Gotowy opis umieść między <result> a </result>. Zapisane zostanie tylko to, co jest w środku, więc nie dawaj tam zapowiedzi, notatek, wersji roboczych ani liczenia słów. Użyj tych znaczników tylko raz.
 - Używaj tylko liter alfabetu polskiego, bez znaków z innych alfabetów w środku słów.
 - Jeśli nie możesz lub nie chcesz napisać opisu, zwróć tylko jedną linię, bez znaczników: "REFUSED: " i krótki powód po polsku.
-- Porównaj datę lub regułę daty z polecenia z tym, co podają znalezione źródła. Po </result> dodaj linię "DATE: ok", jeśli się zgadzają albo źródła nie podają daty, a jeśli źródła podają inną datę lub regułę - "DATE: " i jedno zdanie po polsku: co podają źródła i, jeśli wiadomo, kto ustanowił tę datę. Datę w opisie i tak pomijasz.
-- Ostatnią linią odpowiedzi ma być "SOURCE: " i dokładny adres URL wyniku wyszukiwania, na którym opis opiera się najbardziej, albo "SOURCE: none", jeśli żadnego nie użyłeś. Podaj tylko adres, który wyszukiwanie faktycznie zwróciło.
-- Słowa DATE, SOURCE i REFUSED zostaw po angielsku.
-- Zwróć TYLKO opis w znacznikach oraz linie DATE i SOURCE, bez nagłówków, bez markdownu, bez cudzysłowów.
+- Słowo REFUSED zostaw po angielsku.
+- Zwróć TYLKO opis w znacznikach, bez nagłówków, bez markdownu, bez cudzysłowów.

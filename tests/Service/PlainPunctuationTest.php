@@ -28,4 +28,10 @@ class PlainPunctuationTest extends TestCase
 	{
 		self::assertSame('« la fête » et ‹ ceci ›', PlainPunctuation::apply('« la fête » et ‹ ceci ›'));
 	}
+
+	public function testEmphasisLosesItsAsterisks(): void
+	{
+		self::assertSame('Święto Hana Matsuri i film Up.', PlainPunctuation::withoutEmphasis('Święto *Hana Matsuri* i film **Up**.'));
+		self::assertSame('2 * 3 * 4, ocena 5*', PlainPunctuation::withoutEmphasis('2 * 3 * 4, ocena 5*'));
+	}
 }

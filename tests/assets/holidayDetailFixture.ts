@@ -64,6 +64,7 @@ export function mountDetailPage(options: FixtureOptions = {}): void {
             <textarea id='source-description'>${escape(options.sourceDescription ?? 'Opis.')}</textarea>
             <button type='button' id='source-description-ai'><i class='bi bi-stars'></i></button>
             <div class='ai-date-note d-none' id='source-date-note'></div>
+            <div class='fact-report d-none' id='source-fact-report'></div>
             <input type='url' id='source-url' value='${escape(options.sourceUrl ?? '')}'>
             <a class='d-none' id='source-url-visit'></a>
             <div class='url-suggestions d-none' id='source-url-suggestions'></div>
@@ -93,6 +94,7 @@ export function mountDetailPage(options: FixtureOptions = {}): void {
                 <label data-role='description-label'>Description</label>
                 <textarea data-role='description-input'></textarea>
                 <button type='button' data-role='ai-description'><i class='bi bi-stars'></i></button>
+                <div class='fact-report d-none' data-role='fact-report'></div>
                 <label data-role='url-label'>Source URL</label>
                 <input type='url' data-role='url-input'/>
                 <a class='d-none' data-role='url-visit'></a>
