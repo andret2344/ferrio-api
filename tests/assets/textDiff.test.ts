@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {DiffRow, diffRows, paragraphs, Piece} from '../../assets/textDiff';
+import {DiffRow, diffRows, jsonDiffRows, paragraphs, Piece} from '../../assets/textDiff';
 
 function marked(pieces: readonly Piece[] | null): string {
     return (pieces ?? []).map(piece => piece.changed ? `[${piece.text}]` : piece.text).join('');
@@ -59,5 +59,44 @@ describe('diffRows', () => {
 
     it('gives back no changed row for equal texts', () => {
         expect(diffRows('Tak samo.\nTeż tak samo.', 'Tak samo.\nTeż tak samo.').every(row => row.kind === 'same')).toBe(true);
+    });
+});
+
+describe('jsonDiffRows', () => {
+    function json(value: unknown): string {
+        return JSON.stringify(value, null, 4);
+    }
+
+    function changes(left: unknown, right: unknown): {left: string; right: string}[] {
+        return jsonDiffRows(json(left), json(right)).filter(row => row.kind === 'changed').map(changed);
+    }
+
+    it('marks only the value that changed', () => {
+        expect(changes({day: 27, inclusive: false, month: 4}, {day: 27, inclusive: true, month: 4}))
+            .toEqual([{left: '    "inclusive": [false],', right: '    "inclusive": [true],'}]);
+    });
+
+    it('does not count the comma a new last key puts on the line above', () => {
+        const rows = jsonDiffRows(json({day: 20}), json({day: 20, month: 3}));
+
+        expect(rows[1]).toEqual({kind: 'same', text: '    "day": 20', rightText: '    "day": 20,'});
+        expect(changed(rows[2])).toEqual({left: '', right: '    ["month": 3]'});
+        expect(rows.map(row => row.kind)).toEqual(['same', 'same', 'changed', 'same']);
+    });
+
+    it('puts different keys in separate rows and the same key in one', () => {
+        expect(changes({day: 1, month: 4}, {inclusive: true, month: 5})).toEqual([
+            {left: '    ["day": 1],', right: ''},
+            {left: '', right: '    ["inclusive": true],'},
+            {left: '    "month": [4]', right: '    "month": [5]'},
+        ]);
+    });
+
+    it('shows an entry added to a nested list as added lines only', () => {
+        const first = {day: 23, fromYear: 2023};
+        const rows = changes({changes: [first]}, {changes: [first, {day: 24, fromYear: 2030}]});
+
+        expect(rows.every(row => row.left === '')).toBe(true);
+        expect(rows).toHaveLength(4);
     });
 });

@@ -65,7 +65,11 @@ both values in `data-diff-left/right`, `assets/textDiff.ts` aligns paragraphs an
 to `POST /admin/corrections/{id}/decide` (`accept` / `reject` item ids, `reason`, `confirm_delete` for a
 delete), which answers the re-rendered card (empty `html` when the queue has nothing left of it).
 A changed paragraph is always shown whole, also when one word changed in a long description with no line
-breaks: the admin needs the context to judge the change. Never split the diff into sentences and never trim a
+breaks: the admin needs the context to judge the change. An algorithm change is the exception to the word diff: `AlgorithmComparison` puts both args in one key order as
+formatted JSON (`data-diff-format='json'`, `jsonDiffRows`: line by line, only the changed value marked, runs of five or more
+unchanged lines folded) and lists
+every date that changes within 15 years, as a change may matter only years from now.
+Never split the diff into sentences and never trim a
 changed paragraph to the words around the change; the word marks inside it are what points at the change.
 Every card with a pending change has the Accept/Reject all/selected bar and a checkbox per change, even with
 a single one (the delete card keeps its own buttons). The sidebar badge is `AdminNavRuntime`'s

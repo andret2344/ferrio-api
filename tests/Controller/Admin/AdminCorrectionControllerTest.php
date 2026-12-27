@@ -6,8 +6,10 @@ use App\DTO\AgentCorrection;
 use App\Entity\AdminUser;
 use App\Entity\AgentAccount;
 use App\Entity\FixedHolidayMetadata;
+use App\Entity\FloatingHolidayMetadata;
 use App\Entity\HolidayCorrection;
 use App\Entity\HolidayCorrectionItem;
+use App\Enum\Algorithm;
 use App\Enum\CorrectionDecision;
 use App\Enum\CorrectionField;
 use App\Enum\CorrectionVerdict;
@@ -18,6 +20,7 @@ use App\Tests\Fixture\AdminUserFixture;
 use App\Tests\Fixture\CountryFixture;
 use App\Tests\Fixture\FixedHolidayFixture;
 use App\Tests\Fixture\FixedHolidayMetadataFixture;
+use App\Tests\Fixture\FloatingHolidayFixture;
 use App\Tests\Fixture\PolishHolidayFixture;
 use App\Tests\Trait\ImportTileTrait;
 use DateTimeImmutable;
@@ -54,6 +57,7 @@ class AdminCorrectionControllerTest extends WebTestCase
 			CountryFixture::class,
 			FixedHolidayFixture::class,
 			PolishHolidayFixture::class,
+			FloatingHolidayFixture::class,
 		]);
 		$this->entityManager = static::getContainer()->get(EntityManagerInterface::class);
 		$this->pi = $fixtures->getReferenceRepository()->getReference(FixedHolidayMetadataFixture::METADATA_0314, FixedHolidayMetadata::class);
@@ -209,6 +213,36 @@ class AdminCorrectionControllerTest extends WebTestCase
 		$this->client->request('POST', "/admin/corrections/{$correction->id}/decide", content: (string)json_encode(['accept' => [1]]));
 
 		self::assertResponseStatusCodeSame(400);
+	}
+
+	public function testAnAlgorithmChangeShowsBothArgsAsJsonAndTheDatesItMoves(): void
+	{
+		$holiday = $this->entityManager->getRepository(FloatingHolidayMetadata::class)->findOneBy([]);
+		$year = (int)(new DateTimeImmutable())->format('Y');
+		$holiday->algorithmArgs = [(string)$year => '15.4', (string)($year + 1) => '16.4'];
+		$this->entityManager->flush();
+		$payload = [
+			'kind' => 'floating',
+			'id' => $holiday->id,
+			'source_url' => 'https://example.com/day',
+			'reason' => 'The source says so.',
+			'changes' => ['algorithm' => [
+				'algorithm' => Algorithm::HARDCODED_DATES->value,
+				'args' => [(string)$year => '15.4', (string)($year + 1) => '17.4'],
+			]],
+		];
+		static::getContainer()->get(CorrectionService::class)
+			->submit($this->agent, AgentCorrection::fromPayload($payload), new DateTimeImmutable());
+
+		$crawler = $this->client->request('GET', '/admin/corrections');
+
+		self::assertResponseIsSuccessful();
+		$diff = $crawler->filter('.corr-sbs[data-diff-format="json"]');
+		self::assertSame(sprintf("{\n    \"%d\": \"15.4\",\n    \"%d\": \"16.4\"\n}", $year, $year + 1), $diff->attr('data-diff-left'));
+		self::assertSame(sprintf("{\n    \"%d\": \"15.4\",\n    \"%d\": \"17.4\"\n}", $year, $year + 1), $diff->attr('data-diff-right'));
+		self::assertSame(Algorithm::HARDCODED_DATES->label(), $crawler->filter('.corr-algorithm')->text());
+		self::assertStringContainsString(sprintf('%d: 16 April → 17 April', $year + 1), $crawler->filter('[data-date-changes]')->text());
+		self::assertCount(1, $crawler->filter('.corr-date'));
 	}
 
 	public function testHolidayPageShowsAWaitingCorrection(): void

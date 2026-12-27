@@ -8,12 +8,12 @@ function escape(value: string): string {
 }
 
 /** One card with one side-by-side diff, as templates/admin/corrections/_card.html.twig renders it. */
-async function openCard(left: string, right: string, queue = ''): Promise<HTMLElement> {
+async function openCard(left: string, right: string, queue = '', format = ''): Promise<HTMLElement> {
     document.body.innerHTML = `
         <div data-corrections-page data-csrf-token='token' ${queue ? 'data-corrections-queue' : ''}>
             ${queue}
             <article data-correction='1'>
-                <div class='corr-sbs' data-diff-left='${escape(left)}' data-diff-right='${escape(right)}' data-diff-heads='Now|Proposed'></div>
+                <div class='corr-sbs' data-diff-left='${escape(left)}' data-diff-right='${escape(right)}' data-diff-heads='Now|Proposed' data-diff-format='${format}'></div>
             </article>
         </div>`;
     vi.resetModules();
@@ -58,6 +58,26 @@ describe('correction diff', () => {
         fold.click();
         expect(box.querySelector('.corr-fold')).toBeNull();
         expect(texts(box, '.corr-ctx:not(.corr-ctx-right)')).toEqual(['A.', 'B.', 'C.', 'D.']);
+    });
+
+    it('compares JSON by line and folds the lines far from the change', async () => {
+        const dates = (last: string) => JSON.stringify({2026: '1.5', 2027: '1.5', 2028: '1.5', 2029: '1.5', 2030: '3.5', 2031: last}, null, 4);
+
+        const box = await openCard(dates('4.5'), dates('5.5'), '', 'json');
+
+        expect(texts(box, '.corr-del del')).toEqual(['"4.5"']);
+        expect(texts(box, '.corr-add ins')).toEqual(['"5.5"']);
+        expect(box.querySelector('.corr-fold')!.textContent).toBe('5 unchanged lines - show');
+        expect(texts(box, '.corr-ctx:not(.corr-ctx-right)')).toEqual(['    "2030": "3.5",', '}']);
+    });
+
+    it('shows a short JSON whole', async () => {
+        const args = (inclusive: boolean) => JSON.stringify({day: 27, dayOfWeek: 3, inclusive, month: 4}, null, 4);
+
+        const box = await openCard(args(false), args(true), '', 'json');
+
+        expect(box.querySelector('.corr-fold')).toBeNull();
+        expect(texts(box, '.corr-ctx-right')).toHaveLength(5);
     });
 
     it('shows a value that was empty as nothing against the whole new one', async () => {

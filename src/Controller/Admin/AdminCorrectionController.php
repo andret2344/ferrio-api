@@ -2,6 +2,7 @@
 
 namespace App\Controller\Admin;
 
+use App\DTO\AlgorithmDiff;
 use App\Entity\AdminUser;
 use App\Entity\AgentAccount;
 use App\Entity\Country;
@@ -14,7 +15,7 @@ use App\Enum\CorrectionDecision;
 use App\Enum\CorrectionField;
 use App\Enum\CorrectionItemStatus;
 use App\Http\JsonBody;
-use App\Service\AlgorithmResolver;
+use App\Service\Correction\AlgorithmComparison;
 use App\Service\Correction\CorrectionException;
 use App\Service\Correction\CorrectionService;
 use App\Service\Correction\HolidayState;
@@ -27,7 +28,6 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
-use Throwable;
 
 /**
  * Inbox → Corrections: agents' change sets for stored holidays, one card per correction, a decision per
@@ -47,7 +47,7 @@ class AdminCorrectionController extends AbstractController
 	public function __construct(
 		private readonly CorrectionService      $corrections,
 		private readonly EntityManagerInterface $entityManager,
-		private readonly AlgorithmResolver      $resolver,
+		private readonly AlgorithmComparison    $algorithms,
 	)
 	{
 	}
@@ -203,6 +203,10 @@ class AdminCorrectionController extends AbstractController
 			if ($metadata !== null && $item->field !== CorrectionField::DELETE) {
 				$now = HolidayState::value($metadata, $item->field, $item->languageCode);
 			}
+			$left = $item->before;
+			if ($status === CorrectionItemStatus::PENDING) {
+				$left = $now;
+			}
 			$items[] = [
 				'item' => $item,
 				'status' => $status,
@@ -210,7 +214,7 @@ class AdminCorrectionController extends AbstractController
 				'before' => $this->display($item->field, $item->before),
 				'now' => $this->display($item->field, $now),
 				'after' => $this->display($item->field, $item->after),
-				'resolves' => $this->resolves($item),
+				'algorithm' => $this->algorithm($item, $left),
 			];
 		}
 		$replaces = $this->entityManager->getRepository(HolidayCorrection::class)->findBy(['replacedById' => $correction->id], ['id' => 'ASC']);
@@ -273,6 +277,14 @@ class AdminCorrectionController extends AbstractController
 		};
 	}
 
+	private function algorithm(HolidayCorrectionItem $item, mixed $left): ?AlgorithmDiff
+	{
+		if ($item->field !== CorrectionField::ALGORITHM) {
+			return null;
+		}
+		return $this->algorithms->compare($left, $item->after, (int)(new DateTimeImmutable())->format('Y'));
+	}
+
 	private function countryName(string $code): string
 	{
 		$country = $this->entityManager->getRepository(Country::class)->find($code);
@@ -280,37 +292,6 @@ class AdminCorrectionController extends AbstractController
 			return $code;
 		}
 		return FlagExtension::flag($code) . ' ' . $country->englishName . ' (' . $code . ')';
-	}
-
-	/**
-	 * For a proposed algorithm, the dates it gives this year and next - the check the admin would
-	 * otherwise do by hand.
-	 */
-	private function resolves(HolidayCorrectionItem $item): ?string
-	{
-		if ($item->field !== CorrectionField::ALGORITHM || !is_array($item->after)) {
-			return null;
-		}
-		$algorithm = Algorithm::tryFrom((string)($item->after['algorithm'] ?? ''));
-		if ($algorithm === null) {
-			return null;
-		}
-		$year = (int)(new DateTimeImmutable())->format('Y');
-		$dates = [];
-		foreach ([$year, $year + 1] as $candidate) {
-			$date = null;
-			try {
-				$date = $this->resolver->resolve($algorithm, (array)($item->after['args'] ?? []), $candidate);
-			} catch (Throwable) {
-				// Shown as "no date", the same answer the agent got when it sent these args.
-			}
-			$text = 'no date';
-			if ($date !== null) {
-				$text = $date['day'] . ' ' . self::MONTHS[$date['month'] - 1];
-			}
-			$dates[] = $candidate . ': ' . $text;
-		}
-		return implode(', ', $dates);
 	}
 
 	/**

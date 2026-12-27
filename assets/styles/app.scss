@@ -4265,6 +4265,46 @@ html.sidebar-collapsed .section-manage-main {
     overflow: hidden;
   }
 
+  .corr-sbs-json {
+    font-family: 'SF Mono', 'Fira Code', monospace;
+    font-size: 12px;
+
+    .corr-sbs-line {
+      padding-bottom: 1px;
+      padding-top: 1px;
+    }
+  }
+
+  .corr-algorithm {
+    color: #c0c0e0;
+    font-size: 12.5px;
+    margin-bottom: 4px;
+  }
+
+  .corr-dates {
+    display: flex;
+    flex-wrap: wrap;
+    font-size: 12.5px;
+    gap: 2px 14px;
+  }
+
+  .corr-date {
+    color: #c0c0e0;
+    white-space: nowrap;
+  }
+
+  .corr-algorithm,
+  .corr-date {
+    del {
+      color: #ffc2c8;
+    }
+
+    ins {
+      color: #c4f2cf;
+      text-decoration: none;
+    }
+  }
+
   .corr-sbs-head {
     background: #0f0f22;
     border-bottom: 1px solid #2a2a4a;

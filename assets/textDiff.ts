@@ -1,12 +1,14 @@
 /**
  * A side-by-side, git-style diff of two texts: paragraphs are aligned first (a description is several of
- * them), then a changed pair of paragraphs is shown whole and compared word by word. Pure functions, no DOM.
+ * them), then a changed pair of paragraphs is shown whole and compared word by word. Formatted JSON is
+ * compared line by line instead (`jsonDiffRows`). Pure functions, no DOM.
  */
 
 export type Piece = {readonly text: string; readonly changed: boolean};
 
 export type DiffRow =
-    | {readonly kind: 'same'; readonly text: string}
+    /** `rightText` only when the right side reads differently without being a change (a JSON comma). */
+    | {readonly kind: 'same'; readonly text: string; readonly rightText?: string}
     | {readonly kind: 'changed'; readonly left: readonly Piece[] | null; readonly right: readonly Piece[] | null};
 
 type Op<T> = {readonly kind: 'same' | 'del' | 'add'; readonly value: T};
@@ -121,5 +123,76 @@ export function diffRows(left: string, right: string): DiffRow[] {
         }
     }
     flush();
+    return rows;
+}
+
+/** A line of formatted JSON: `"key": ` with its indentation, the value, and the comma after it. */
+type JsonLine = {readonly key: string; readonly value: string; readonly comma: string};
+
+function jsonLines(json: string): JsonLine[] {
+    return json.split('\n').map(text => {
+        const [, key, value, comma] = /^(\s*(?:"(?:[^"\\]|\\.)*": )?)(.*?)(,?)$/u.exec(text)!;
+        return {key, value, comma};
+    });
+}
+
+function jsonPieces(line: JsonLine, wholeLine: boolean): Piece[] {
+    const indent = /^\s*/u.exec(line.key)![0];
+    const plain = wholeLine ? indent : line.key;
+    return [
+        {text: plain, changed: false},
+        {text: `${line.key.slice(plain.length)}${line.value}`, changed: true},
+        {text: line.comma, changed: false},
+    ].filter(piece => piece.text !== '');
+}
+
+/** Changed lines between two unchanged ones: the same key on both sides shares a row, any other gets its own. */
+function jsonChangedRows(removed: readonly JsonLine[], added: readonly JsonLine[]): DiffRow[] {
+    const rows: DiffRow[] = [];
+    let next = 0;
+    for (const line of removed) {
+        const match = line.key.trim() === '' ? -1 : added.findIndex((other, index) => index >= next && other.key === line.key);
+        if (match === -1) {
+            rows.push({kind: 'changed', left: jsonPieces(line, true), right: null});
+            continue;
+        }
+        added.slice(next, match).forEach(other => rows.push({kind: 'changed', left: null, right: jsonPieces(other, true)}));
+        rows.push({kind: 'changed', left: jsonPieces(line, false), right: jsonPieces(added[match], false)});
+        next = match + 1;
+    }
+    added.slice(next).forEach(other => rows.push({kind: 'changed', left: null, right: jsonPieces(other, true)}));
+    return rows;
+}
+
+/**
+ * The diff of two JSON texts formatted one key per line, with their keys in the same order. A comma that
+ * appears only because a line follows is not a change.
+ */
+export function jsonDiffRows(left: string, right: string): DiffRow[] {
+    const before = jsonLines(left);
+    const after = jsonLines(right);
+    const content = (line: JsonLine): string => `${line.key}${line.value}`;
+    const rows: DiffRow[] = [];
+    let removed: JsonLine[] = [];
+    let added: JsonLine[] = [];
+    let i = 0;
+    let j = 0;
+    for (const op of lcs(before.map(content), after.map(content))) {
+        if (op.kind === 'del') {
+            removed.push(before[i++]);
+        } else if (op.kind === 'add') {
+            added.push(after[j++]);
+        } else {
+            rows.push(...jsonChangedRows(removed, added));
+            removed = [];
+            added = [];
+            rows.push({
+                kind: 'same',
+                text: `${op.value}${before[i++].comma}`,
+                rightText: `${op.value}${after[j++].comma}`,
+            });
+        }
+    }
+    rows.push(...jsonChangedRows(removed, added));
     return rows;
 }

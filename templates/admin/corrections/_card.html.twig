@@ -101,16 +101,43 @@
 								<div class='text-muted small mt-1'>The agent saw: {{ row.before is same as('') ? '(nothing)' : row.before }}</div>
 							</details>
 						{% endif %}
-						{% set left = state == 'pending' ? row.now : row.before %}
-						<div class='corr-sbs' data-diff-left='{{ left }}' data-diff-right='{{ row.after }}'
+						{% set algorithm = row.algorithm %}
+						{% if algorithm %}
+							{% set left = algorithm.leftArgs %}
+							{% set right = algorithm.rightArgs %}
+							<div class='corr-algorithm'>
+								{% if algorithm.leftName is not null and algorithm.leftName != algorithm.rightName %}
+									<del>{{ algorithm.leftName }}</del> <i class='bi bi-arrow-right'></i> <ins>{{ algorithm.rightName }}</ins>
+								{% else %}
+									{{ algorithm.rightName }}
+								{% endif %}
+							</div>
+						{% else %}
+							{% set left = state == 'pending' ? row.now : row.before %}
+							{% set right = row.after %}
+						{% endif %}
+						<div class='corr-sbs {{ algorithm ? 'corr-sbs-json' }}' data-diff-left='{{ left }}' data-diff-right='{{ right }}'
+						     {% if algorithm %}data-diff-format='json'{% endif %}
 						     data-diff-heads='{{ pair|join('|') }}'>
 							<div class='corr-sbs-head'>{{ pair[0] }}</div>
 							<div class='corr-sbs-head'>{{ pair[1] }}</div>
 							<div class='corr-sbs-line corr-del'><span>{{ left is same as('') ? '(nothing)' : left }}</span></div>
-							<div class='corr-sbs-line corr-add'><span>{{ row.after }}</span></div>
+							<div class='corr-sbs-line corr-add'><span>{{ right }}</span></div>
 						</div>
-						{% if row.resolves %}
-							<div class='text-muted small mt-1'>Gives {{ row.resolves }}</div>
+						{% if algorithm %}
+							<div class='text-muted small mt-1'>
+								Gives {% for year, date in algorithm.gives %}{{ year }}: {{ date }}{{ not loop.last ? ', ' }}{% endfor %}
+							</div>
+							{% if algorithm.dateChanges is same as([]) %}
+								<div class='text-muted small' data-date-changes>No date changes until {{ algorithm.lastYear }}</div>
+							{% elseif algorithm.dateChanges is not null %}
+								<div class='corr-dates' data-date-changes>
+									<span class='text-muted'>Dates changed until {{ algorithm.lastYear }}:</span>
+									{% for year, change in algorithm.dateChanges %}
+										<span class='corr-date'>{{ year }}: <del>{{ change.left }}</del> → <ins>{{ change.right }}</ins></span>
+									{% endfor %}
+								</div>
+							{% endif %}
 						{% endif %}
 					</div>
 					{% if state == 'pending' %}

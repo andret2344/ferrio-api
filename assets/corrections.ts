@@ -1,5 +1,5 @@
 import * as bootstrap from 'bootstrap';
-import {DiffRow, diffRows, Piece} from './textDiff';
+import {DiffRow, diffRows, jsonDiffRows, Piece} from './textDiff';
 import {notifyCountsChanged} from './sidebarCounts';
 import {showToast} from './toast';
 
@@ -53,7 +53,7 @@ function textCell(kind: string, text: string, extra = ''): HTMLElement {
 /** The two cells of one diff row. */
 function rowCells(row: DiffRow): HTMLElement[] {
     if (row.kind === 'same') {
-        return [textCell('corr-ctx', row.text), textCell('corr-ctx', row.text, 'corr-ctx-right')];
+        return [textCell('corr-ctx', row.text), textCell('corr-ctx', row.rightText ?? row.text, 'corr-ctx-right')];
     }
     const leftCell = row.left ? line('corr-del') : line('corr-empty');
     if (row.left) {
@@ -66,19 +66,19 @@ function rowCells(row: DiffRow): HTMLElement[] {
     return [leftCell, rightCell];
 }
 
-/** A full-width row standing for unchanged paragraphs; a click puts them back in its place. */
-function fold(rows: readonly DiffRow[]): HTMLElement {
+/** A full-width row standing for unchanged paragraphs or lines; a click puts them back in its place. */
+function fold(rows: readonly DiffRow[], unit: string): HTMLElement {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'corr-fold';
-    button.textContent = `${rows.length} unchanged ${rows.length === 1 ? 'paragraph' : 'paragraphs'} - show`;
+    button.textContent = `${rows.length} unchanged ${unit}s - show`;
     button.addEventListener('click', () => button.replaceWith(...rows.flatMap(rowCells)));
     return button;
 }
 
 /**
- * Replaces the server's plain two cells with paragraph rows and word marks. Like git, it keeps one
- * unchanged paragraph around each change and folds longer unchanged runs behind a button.
+ * Replaces the server's plain two cells with paragraph rows and word marks, or line rows for JSON. Like git, it keeps one
+ * unchanged row around each change and folds longer unchanged runs behind a button.
  */
 function renderDiff(box: HTMLElement): void {
     const left = box.dataset.diffLeft ?? '';
@@ -95,14 +95,17 @@ function renderDiff(box: HTMLElement): void {
         box.append(textCell('corr-empty', '(nothing)'), textCell('corr-add', right));
         return;
     }
-    const rows = diffRows(left, right);
+    const isJson = box.dataset.diffFormat === 'json';
+    const rows = isJson ? jsonDiffRows(left, right) : diffRows(left, right);
     const nearChange = rows.map((row, index) => row.kind === 'changed'
         || rows[index - 1]?.kind === 'changed'
         || rows[index + 1]?.kind === 'changed');
+    // A JSON line is short, and args of a few keys read better whole; only long lists are worth folding.
+    const foldFrom = isJson ? 5 : 2;
     let hidden: DiffRow[] = [];
     const flush = (): void => {
-        if (hidden.length > 1) {
-            box.append(fold(hidden));
+        if (hidden.length >= foldFrom) {
+            box.append(fold(hidden, isJson ? 'line' : 'paragraph'));
         } else {
             hidden.forEach(row => box.append(...rowCells(row)));
         }
