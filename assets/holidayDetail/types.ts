@@ -1,4 +1,4 @@
-import {GenerateDate} from '../aiGenerate';
+import {FactSource, GenerateDate} from '../aiGenerate';
 
 export type Kind = 'fixed' | 'floating';
 
@@ -37,6 +37,8 @@ export interface GenerateContext {
     readonly sourceName: () => string;
     readonly sourceDescription: () => string;
     readonly country: () => string;
+    /** Shared by every description on the page. */
+    readonly facts: FactSource;
     /** Every AI button reports here when its request starts and ends. */
     readonly generating: (busy: boolean) => void;
 }

@@ -36,6 +36,8 @@ export class SourcePanel {
                 onBusyChange: context.generating,
                 sourceUrl: this.url.input,
                 sourceSuggestions: document.getElementById('source-url-suggestions'),
+                facts: context.facts,
+                factReport: document.getElementById('source-fact-report'),
                 dateNote: document.getElementById('source-date-note'),
             });
         }

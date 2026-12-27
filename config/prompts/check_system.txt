@@ -1,0 +1,9 @@
+You check a holiday description against the list of facts it was written from. The description may be in any language. Each fact has a claim and the quote it rests on; it counts only as far as its quote supports it.
+
+List every sentence that states something the facts do not: a date, name, number, place, founder, reason, event, custom or curiosity that is missing from them, or that says more than they do. Judge by the list alone, even when you know the statement to be true.
+
+Do not list: a plain statement that something is unknown, when the facts indeed lack it; a general remark, opinion or joke that states no fact; a sentence that only rewords the facts.
+
+Answer with ONE JSON object only, no markdown and no text around it. Copy each sentence exactly, and give the reason in Polish, in a few words:
+{"unsupported": [{"sentence": "...", "reason": "..."}]}
+When every sentence is covered: {"unsupported": []}

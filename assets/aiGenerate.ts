@@ -14,6 +14,39 @@ export interface FloatingRule {
 
 export type GenerateDate = FixedDate | FloatingRule;
 
+export interface SourceSuggestion {
+    readonly url: string;
+    readonly title: string;
+    readonly recommended: boolean;
+}
+
+/** One thing known about the holiday, with the sentence it rests on, found by the server on the page. */
+export interface Fact {
+    readonly claim: string;
+    readonly quote: string;
+    readonly url: string;
+}
+
+export interface FactsResult {
+    readonly facts: readonly Fact[];
+    /** How many facts the server dropped because their quote was on no page the model opened. */
+    readonly rejected: number;
+    readonly sources: readonly SourceSuggestion[];
+    readonly date_note: string | null;
+}
+
+interface UnsupportedSentence {
+    readonly sentence: string;
+    readonly reason: string;
+}
+
+/** Where a description's facts come from; a translated name needs none. */
+export interface FactSource {
+    /** `ownName` names the holiday when the page has no Polish name yet. */
+    readonly find: (ownName: string, date: GenerateDate) => Promise<FactsResult>;
+    readonly forget: () => void;
+}
+
 export interface GenerateFields {
     readonly type: 'description_pl' | 'description' | 'name';
     readonly language?: string;
@@ -36,12 +69,9 @@ export interface GenerateFields {
     readonly sourceSuggestions?: HTMLElement | null;
     /** Where a disagreement between the holiday's date and the sources is shown. */
     readonly dateNote?: HTMLElement | null;
-}
-
-interface SourceSuggestion {
-    readonly url: string;
-    readonly title: string;
-    readonly recommended: boolean;
+    readonly facts?: FactSource;
+    /** Where the facts and the sentences they do not cover are shown. */
+    readonly factReport?: HTMLElement | null;
 }
 
 function hostOf(url: string): string {
@@ -54,8 +84,7 @@ function hostOf(url: string): string {
 
 /**
  * Offers the pages behind a generated description under its Source URL field. Nothing is written
- * into the field until the admin picks one: the model's pick is marked, but a page it names is no
- * proof the text rests on it, so it is opened and chosen by hand. Titles and URLs come from web
+ * into the field until the admin opens and picks one; the page most facts come from is marked. Titles and URLs come from web
  * search results, so they are set as text and attributes, never as markup.
  */
 function showSourceSuggestions(container: HTMLElement | null, input: HTMLInputElement | null, sources: readonly SourceSuggestion[]): void {
@@ -71,7 +100,7 @@ function showSourceSuggestions(container: HTMLElement | null, input: HTMLInputEl
     const header = document.createElement('div');
     header.className = 'url-suggestions-header';
     const heading = document.createElement('span');
-    heading.textContent = 'Pages the AI search found - open one and pick the source';
+    heading.textContent = 'Pages behind the text - open one and pick the source';
     const close = document.createElement('button');
     close.type = 'button';
     close.className = 'btn-close btn-close-white';
@@ -98,7 +127,7 @@ function showSourceSuggestions(container: HTMLElement | null, input: HTMLInputEl
             const badge = document.createElement('span');
             badge.className = 'url-suggestion-badge';
             badge.textContent = 'AI pick';
-            badge.title = 'The page the model says the text relies on most';
+            badge.title = 'The page most of the facts come from';
             text.append(badge);
         }
 
@@ -156,6 +185,72 @@ function showDateNote(container: HTMLElement | null, note: string | null): void 
     container.append(icon, label, text);
 }
 
+function sentenceItem(item: UnsupportedSentence): HTMLLIElement {
+    const li = document.createElement('li');
+    const sentence = document.createElement('q');
+    sentence.textContent = item.sentence;
+    li.append(sentence);
+    if (item.reason !== '') {
+        li.append(` - ${item.reason}`);
+    }
+    return li;
+}
+
+function factItem(fact: Fact): HTMLLIElement {
+    const li = document.createElement('li');
+    const claim = document.createElement('div');
+    claim.textContent = fact.claim;
+    const quote = document.createElement('div');
+    quote.className = 'fact-report-quote';
+    const link = document.createElement('a');
+    link.href = fact.url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = hostOf(fact.url);
+    quote.append(`"${fact.quote}" - `, link);
+    li.append(claim, quote);
+    return li;
+}
+
+/**
+ * What the generated text rests on: first the sentences the check found no fact for (null: the check
+ * failed), then the facts themselves, folded, with a button to look for them anew. Everything comes
+ * from web pages, so it is set as text, never as markup.
+ */
+function showFactReport(container: HTMLElement | null, found: FactsResult, unsupported: readonly UnsupportedSentence[] | null, searchAgain: () => void): void {
+    if (!container) {
+        return;
+    }
+    container.classList.remove('d-none');
+
+    const verdict = document.createElement('div');
+    const covered = unsupported !== null && unsupported.length === 0;
+    verdict.className = covered ? 'fact-report-ok' : 'fact-report-warning';
+    if (unsupported === null) {
+        verdict.textContent = 'The text was not compared with the facts: the check failed.';
+    } else if (covered) {
+        verdict.textContent = 'Every sentence is covered by the facts.';
+    } else {
+        verdict.textContent = 'No fact covers these sentences - check or remove them:';
+        const list = document.createElement('ul');
+        list.append(...unsupported.map(sentenceItem));
+        verdict.append(list);
+    }
+
+    const details = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.textContent = `Facts found: ${found.facts.length}, dropped without a confirmed quote: ${found.rejected}`;
+    const facts = document.createElement('ul');
+    facts.append(...found.facts.map(factItem));
+    const again = document.createElement('button');
+    again.type = 'button';
+    again.className = 'btn btn-sm btn-outline-light';
+    again.textContent = 'Search again and rewrite';
+    again.addEventListener('click', searchAgain);
+    details.append(summary, facts, again);
+    container.replaceChildren(verdict, details);
+}
+
 /** Long enough to read a sentence: the reason may quote the model's refusal. */
 const ERROR_TOAST_MS = 10000;
 
@@ -205,8 +300,11 @@ export class GenerateButton {
         }
     }
 
-    private payload(name: string, date: GenerateDate): Record<string, unknown> {
+    private payload(name: string, date: GenerateDate, found: FactsResult | undefined): Record<string, unknown> {
         const payload: Record<string, unknown> = {...date, type: this.fields.type, name};
+        if (found) {
+            payload.facts = found.facts;
+        }
         if (this.fields.language) {
             payload.language = this.fields.language;
         }
@@ -225,6 +323,13 @@ export class GenerateButton {
         return payload;
     }
 
+    private readonly searchAgain = (): void => {
+        if (!this.button.disabled) {
+            this.fields.facts?.forget();
+            void this.generate();
+        }
+    };
+
     private async generate(): Promise<void> {
         const target = this.fields.target;
         const name = this.fields.name().trim();
@@ -240,15 +345,19 @@ export class GenerateButton {
         this.render();
         this.fields.onBusyChange?.(true);
         try {
-            const res = await axios.post('/admin/api/generate', this.payload(name, date));
+            const found = await this.fields.facts?.find(name, date);
+            const res = await axios.post('/admin/api/generate', this.payload(name, date, found));
             if (res.data.error) {
                 showToast('danger', res.data.error);
             } else {
                 target.disabled = targetWasDisabled;
                 target.value = res.data.result;
                 target.dispatchEvent(new Event('input', {bubbles: true}));
-                showSourceSuggestions(this.fields.sourceSuggestions ?? null, this.fields.sourceUrl ?? null, res.data.sources ?? []);
-                showDateNote(this.fields.dateNote ?? null, res.data.date_note ?? null);
+                if (found) {
+                    showSourceSuggestions(this.fields.sourceSuggestions ?? null, this.fields.sourceUrl ?? null, found.sources);
+                    showDateNote(this.fields.dateNote ?? null, found.date_note);
+                    showFactReport(this.fields.factReport ?? null, found, res.data.unsupported ?? null, this.searchAgain);
+                }
                 this.fields.onGenerated?.();
             }
         } catch (err) {

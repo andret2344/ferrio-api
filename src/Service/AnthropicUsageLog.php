@@ -32,6 +32,7 @@ final readonly class AnthropicUsageLog
 			'cache_read_input_tokens' => $usage['cache_read_input_tokens'] ?? 0,
 			'output_tokens' => $usage['output_tokens'] ?? 0,
 			'web_searches' => $usage['server_tool_use']['web_search_requests'] ?? 0,
+			'web_fetches' => $usage['server_tool_use']['web_fetch_requests'] ?? 0,
 		]);
 	}
 }

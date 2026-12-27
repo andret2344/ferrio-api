@@ -1,6 +1,7 @@
 import * as bootstrap from 'bootstrap';
 import axios from 'axios';
 import {showToast} from '../toast';
+import {FactStore} from './FactStore';
 import {MetadataPanel} from './MetadataPanel';
 import {SourcePanel} from './SourcePanel';
 import {TranslationsPanel} from './TranslationsPanel';
@@ -74,12 +75,17 @@ export class DetailPage {
         this.saveIcon = this.saveBtn.querySelector('i')?.className ?? '';
 
         const onChange = (): void => this.render();
+        const factStore = new FactStore();
         const context: GenerateContext = {
             date: () => this.metadata.generateDate(),
             dateReady: () => this.metadata.dateReady(),
             sourceName: () => this.source.name(),
             sourceDescription: () => this.source.descriptionText(),
             country: () => this.metadata.country(),
+            facts: {
+                find: (ownName, date) => factStore.find({name: this.source.name() || ownName, date, country: this.metadata.country()}),
+                forget: () => factStore.forget(),
+            },
             generating: busy => this.generating(busy),
         };
         this.metadata = new MetadataPanel(kind, parseJson<TagDefinition[]>(root.dataset.tags, []), onChange);

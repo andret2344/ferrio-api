@@ -90,7 +90,7 @@ vertical separator, the tags. Keys: J/K move, A adds as fixed, R rejects, C chec
   (`HolidayBlacklistEntry`, `BlacklistReason`, comment required only for `other`). An agent proposing a
   blacklisted name gets the `rejected` verdict.
 
-"Check" on a tile calls `HolidayVerifier`: Claude Opus 5.5 with server-side web search (`max_uses` 5) and
+"Check" on a tile calls `HolidayVerifier`, which asks through `AnthropicMessages` (`rules/holiday-detail.md`): Claude Opus 5.5 with server-side web search (`max_uses` 5) and
 `fallbacks: "default"` (beta `server-side-fallback-2026-07-01`), one holiday per request - a whole list would not
 fit in one HTTP request. The prompt (`config/prompts/verify_system.txt`) grades confidence by the **origin and
 independence** of the sources, not their count, because holiday blogs copy one another. Each source in the stored

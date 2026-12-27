@@ -16,7 +16,7 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 class GenerateDescriptionControllerTest extends WebTestCase
 {
-	private ?array $capturedBody = null;
+	private const array FACTS = [['claim' => 'Święto powstało w 1920 roku.', 'quote' => 'The day was founded in 1920.', 'url' => 'https://a.example.org']];
 
 	/** @var list<array<string, mixed>> */
 	private array $capturedBodies = [];
@@ -28,7 +28,6 @@ class GenerateDescriptionControllerTest extends WebTestCase
 	protected function setUp(): void
 	{
 		parent::setUp();
-		$this->capturedBody = null;
 		$this->capturedBodies = [];
 		$this->onRequest = null;
 	}
@@ -42,19 +41,20 @@ class GenerateDescriptionControllerTest extends WebTestCase
 
 		$client->request('POST', '/admin/api/generate', [], [], [
 			'CONTENT_TYPE' => 'application/json',
-		], json_encode(['day' => 25, 'month' => 12, 'name' => 'Boże Narodzenie']));
+		], json_encode(['facts' => self::FACTS, 'day' => 25, 'month' => 12, 'name' => 'Boże Narodzenie']));
 
 		$this->assertResponseIsSuccessful();
 		$data = json_decode($client->getResponse()->getContent(), true);
 		$this->assertSame('Opis świąteczny.', $data['result']);
 
-		$this->assertSame('claude-sonnet-4-6', $this->capturedBody['model']);
-		$this->assertSame(4096, $this->capturedBody['max_tokens']);
-		$this->assertSame('web_search', $this->capturedBody['tools'][0]['name']);
-		$this->assertStringContainsString('Boże Narodzenie', $this->capturedBody['messages'][0]['content']);
-		$this->assertStringContainsString('25.12', $this->capturedBody['messages'][0]['content']);
-		$this->assertStringContainsString('Ferrio', $this->capturedBody['system'][0]['text']);
-		$this->assertSame(['type' => 'ephemeral'], $this->capturedBody['system'][0]['cache_control']);
+		$this->assertSame('claude-sonnet-5-6', $this->capturedBodies[0]['model']);
+		$this->assertArrayNotHasKey('tools', $this->capturedBodies[0]);
+		$this->assertStringContainsString('The day was founded in 1920.', $this->capturedBodies[0]['messages'][0]['content']);
+		$this->assertStringNotContainsString('{facts}', $this->capturedBodies[0]['messages'][0]['content']);
+		$this->assertStringContainsString('Boże Narodzenie', $this->capturedBodies[0]['messages'][0]['content']);
+		$this->assertStringContainsString('25.12', $this->capturedBodies[0]['messages'][0]['content']);
+		$this->assertStringContainsString('Ferrio', $this->capturedBodies[0]['system'][0]['text']);
+		$this->assertSame(['type' => 'ephemeral'], $this->capturedBodies[0]['system'][0]['cache_control']);
 	}
 
 	public function testReturnsDescriptionInLanguage(): void
@@ -66,15 +66,14 @@ class GenerateDescriptionControllerTest extends WebTestCase
 
 		$client->request('POST', '/admin/api/generate', [], [], [
 			'CONTENT_TYPE' => 'application/json',
-		], json_encode(['day' => 1, 'month' => 1, 'name' => 'Nowy Rok', 'type' => 'description', 'language' => 'German']));
+		], json_encode(['facts' => self::FACTS, 'day' => 1, 'month' => 1, 'name' => 'Nowy Rok', 'type' => 'description', 'language' => 'German']));
 
 		$this->assertResponseIsSuccessful();
 		$data = json_decode($client->getResponse()->getContent(), true);
 		$this->assertSame('A holiday description.', $data['result']);
 
-		$this->assertSame(4096, $this->capturedBody['max_tokens']);
-		$this->assertStringContainsString('German', $this->capturedBody['messages'][0]['content']);
-		$this->assertStringContainsString('Nowy Rok', $this->capturedBody['messages'][0]['content']);
+		$this->assertStringContainsString('German', $this->capturedBodies[0]['messages'][0]['content']);
+		$this->assertStringContainsString('Nowy Rok', $this->capturedBodies[0]['messages'][0]['content']);
 	}
 
 	public function testReturnsTranslatedName(): void
@@ -92,9 +91,8 @@ class GenerateDescriptionControllerTest extends WebTestCase
 		$data = json_decode($client->getResponse()->getContent(), true);
 		$this->assertSame('Christmas', $data['result']);
 
-		$this->assertSame(2048, $this->capturedBody['max_tokens']);
-		$this->assertSame('web_search', $this->capturedBody['tools'][0]['name']);
-		$this->assertStringContainsString('English', $this->capturedBody['messages'][0]['content']);
+		$this->assertSame('web_search', $this->capturedBodies[0]['tools'][0]['name']);
+		$this->assertStringContainsString('English', $this->capturedBodies[0]['messages'][0]['content']);
 	}
 
 	/**
@@ -111,7 +109,7 @@ class GenerateDescriptionControllerTest extends WebTestCase
 
 		$client->request('POST', '/admin/api/generate', [], [], [
 			'CONTENT_TYPE' => 'application/json',
-		], json_encode(['day' => 25, 'month' => 12, 'name' => 'Boże Narodzenie']));
+		], json_encode(['facts' => self::FACTS, 'day' => 25, 'month' => 12, 'name' => 'Boże Narodzenie']));
 
 		$this->assertResponseIsSuccessful();
 		$this->assertFalse($sessionOpen);
@@ -143,7 +141,7 @@ class GenerateDescriptionControllerTest extends WebTestCase
 
 		$client->request('POST', '/admin/api/generate', [], [], [
 			'CONTENT_TYPE' => 'application/json',
-		], json_encode(['day' => 1, 'month' => 1, 'name' => 'Nowy Rok']));
+		], json_encode(['facts' => self::FACTS, 'day' => 1, 'month' => 1, 'name' => 'Nowy Rok']));
 
 		$this->assertResponseStatusCodeSame(502);
 		$data = json_decode($client->getResponse()->getContent(), true);
@@ -181,7 +179,7 @@ class GenerateDescriptionControllerTest extends WebTestCase
 
 		set_time_limit(30);
 		try {
-			$this->generate($client, 'description_pl');
+			$this->generate($client, 'name');
 		} finally {
 			set_time_limit(0);
 		}
@@ -199,12 +197,12 @@ class GenerateDescriptionControllerTest extends WebTestCase
 
 		$client->request('POST', '/admin/api/generate', [], [], [
 			'CONTENT_TYPE' => 'application/json',
-		], json_encode(['day' => 1, 'month' => 5, 'name' => 'Święto Pracy', 'type' => 'unknown_type']));
+		], json_encode(['facts' => self::FACTS, 'day' => 1, 'month' => 5, 'name' => 'Święto Pracy', 'type' => 'unknown_type']));
 
 		$this->assertResponseIsSuccessful();
 
-		$this->assertStringContainsString('Ferrio', $this->capturedBody['system'][0]['text']);
-		$this->assertStringContainsString('polsku', $this->capturedBody['system'][0]['text']);
+		$this->assertStringContainsString('Ferrio', $this->capturedBodies[0]['system'][0]['text']);
+		$this->assertStringContainsString('polsku', $this->capturedBodies[0]['system'][0]['text']);
 	}
 
 	public function testRequiresAuthentication(): void
@@ -213,121 +211,10 @@ class GenerateDescriptionControllerTest extends WebTestCase
 
 		$client->request('POST', '/admin/api/generate', [], [], [
 			'CONTENT_TYPE' => 'application/json',
-		], json_encode(['day' => 1, 'month' => 1, 'name' => 'Nowy Rok']));
+		], json_encode(['facts' => self::FACTS, 'day' => 1, 'month' => 1, 'name' => 'Nowy Rok']));
 
 		// With form_login there is no Basic Auth challenge: the entry point redirects to the login form at `/`.
 		$this->assertResponseRedirects('http://localhost/');
-	}
-
-	public function testReturnsOnlyTheTextAfterTheLastSearch(): void
-	{
-		$client = $this->createAuthenticatedClient(new MockResponse(json_encode([
-			'stop_reason' => 'end_turn',
-			'content' => [
-				['type' => 'text', 'text' => 'Let me look this holiday up.'],
-				['type' => 'server_tool_use', 'id' => 'srvtoolu_1', 'name' => 'web_search', 'input' => ['query' => 'Dzień Kota']],
-				['type' => 'web_search_tool_result', 'tool_use_id' => 'srvtoolu_1', 'content' => []],
-				['type' => 'text', 'text' => 'To święto '],
-				['type' => 'text', 'text' => 'obchodzą miłośnicy kotów.', 'citations' => [['type' => 'web_search_result_location']]],
-			],
-		]), ['http_code' => 200]));
-
-		$client->request('POST', '/admin/api/generate', [], [], [
-			'CONTENT_TYPE' => 'application/json',
-		], json_encode(['day' => 17, 'month' => 2, 'name' => 'Dzień Kota']));
-
-		$this->assertResponseIsSuccessful();
-		$data = json_decode($client->getResponse()->getContent(), true);
-		$this->assertSame('To święto obchodzą miłośnicy kotów.', $data['result']);
-	}
-
-	public function testResumesAPausedTurn(): void
-	{
-		$paused = [
-			['type' => 'server_tool_use', 'id' => 'srvtoolu_1', 'name' => 'web_search', 'input' => ['query' => 'Nowy Rok']],
-			self::searchResults('https://a.example.org'),
-		];
-		$client = $this->createAuthenticatedClient(
-			new MockResponse(json_encode(['stop_reason' => 'pause_turn', 'content' => $paused]), ['http_code' => 200]),
-			new MockResponse(self::answer("Opis.\nSOURCE: https://a.example.org"), ['http_code' => 200]),
-		);
-
-		$client->request('POST', '/admin/api/generate', [], [], [
-			'CONTENT_TYPE' => 'application/json',
-		], json_encode(['day' => 1, 'month' => 1, 'name' => 'Nowy Rok']));
-
-		$this->assertResponseIsSuccessful();
-		$data = json_decode($client->getResponse()->getContent(), true);
-		$this->assertSame('Opis.', $data['result']);
-		// The search ran before the pause, and the resumed turn does not repeat it.
-		$this->assertSame([['url' => 'https://a.example.org', 'title' => 'Page', 'recommended' => true]], $data['sources']);
-		$this->assertCount(2, $this->capturedBodies);
-		$messages = $this->capturedBodies[1]['messages'];
-		$this->assertSame(['user', 'assistant'], array_column($messages, 'role'));
-		$this->assertSame($paused, $messages[1]['content']);
-	}
-
-	public function testReturns502WhenNoTextCameBack(): void
-	{
-		$client = $this->createAuthenticatedClient(new MockResponse(json_encode([
-			'stop_reason' => 'max_tokens',
-			'content' => [
-				['type' => 'server_tool_use', 'id' => 'srvtoolu_1', 'name' => 'web_search', 'input' => ['query' => 'Nowy Rok']],
-			],
-		]), ['http_code' => 200]));
-
-		$client->request('POST', '/admin/api/generate', [], [], [
-			'CONTENT_TYPE' => 'application/json',
-		], json_encode(['day' => 1, 'month' => 1, 'name' => 'Nowy Rok']));
-
-		$this->assertResponseStatusCodeSame(502);
-	}
-
-	/**
-	 * The search tool filters its results through code execution and the answer carries no
-	 * citations, so the sources come from the result blocks and the model's own SOURCE line.
-	 */
-	public function testOffersTheNamedSourceFirstThenOtherResults(): void
-	{
-		$client = $this->createAuthenticatedClient(new MockResponse(json_encode([
-			'stop_reason' => 'end_turn',
-			'content' => [
-				self::searchResults('https://a.example.org', 'https://b.example.org', 'https://c.example.org'),
-				['type' => 'code_execution_tool_result', 'content' => []],
-				self::searchResults('https://b.example.org', 'https://d.example.org', 'https://e.example.org'),
-				['type' => 'text', 'text' => "Raz dwa trzy.\nSOURCE: https://c.example.org/"],
-			],
-		]), ['http_code' => 200]));
-
-		$this->generate($client, 'description_pl');
-
-		$data = json_decode($client->getResponse()->getContent(), true);
-		$this->assertSame('Raz dwa trzy.', $data['result']);
-		$this->assertSame([
-			// Named with a trailing slash the search result does not have.
-			['url' => 'https://c.example.org', 'title' => 'Page', 'recommended' => true],
-			['url' => 'https://a.example.org', 'title' => 'Page', 'recommended' => false],
-			['url' => 'https://b.example.org', 'title' => 'Page', 'recommended' => false],
-			['url' => 'https://d.example.org', 'title' => 'Page', 'recommended' => false],
-		], $data['sources']);
-	}
-
-	public function testANamedSourceTheSearchNeverReturnedIsNotRecommended(): void
-	{
-		$client = $this->createAuthenticatedClient(new MockResponse(json_encode([
-			'stop_reason' => 'end_turn',
-			'content' => [
-				self::searchResults('https://a.example.org'),
-				['type' => 'web_search_tool_result', 'content' => ['type' => 'web_search_tool_result_error', 'error_code' => 'max_uses_exceeded']],
-				['type' => 'text', 'text' => "Opis.\nSOURCE: https://made-up.example.org"],
-			],
-		]), ['http_code' => 200]));
-
-		$this->generate($client, 'description');
-
-		$data = json_decode($client->getResponse()->getContent(), true);
-		$this->assertSame('Opis.', $data['result']);
-		$this->assertSame([['url' => 'https://a.example.org', 'title' => 'Page', 'recommended' => false]], $data['sources']);
 	}
 
 	/**
@@ -341,13 +228,14 @@ class GenerateDescriptionControllerTest extends WebTestCase
 		$client->request('POST', '/admin/api/generate', [], [], [
 			'CONTENT_TYPE' => 'application/json',
 		], json_encode([
+			'facts' => self::FACTS,
 			'name' => 'Święto Dziękczynienia',
 			'algorithm' => 'nth_day_of_week_in_month',
 			'algorithm_args' => ['nth' => 4, 'dayOfWeek' => 4, 'month' => 11],
 		]));
 
 		$this->assertResponseIsSuccessful();
-		$prompt = $this->capturedBody['messages'][0]['content'];
+		$prompt = $this->capturedBodies[0]['messages'][0]['content'];
 		$this->assertStringContainsString('N-th day of week in month {"nth":4,"dayOfWeek":4,"month":11}', $prompt);
 		$this->assertMatchesRegularExpression('/w \d{4} roku \d{1,2}\.11 \(dzień\.miesiąc\)/', $prompt);
 		$this->assertStringNotContainsString('{date}', $prompt);
@@ -360,6 +248,7 @@ class GenerateDescriptionControllerTest extends WebTestCase
 		$client->request('POST', '/admin/api/generate', [], [], [
 			'CONTENT_TYPE' => 'application/json',
 		], json_encode([
+			'facts' => self::FACTS,
 			'name' => 'Jakieś święto',
 			'type' => 'description',
 			'algorithm' => 'hardcoded_dates',
@@ -367,7 +256,7 @@ class GenerateDescriptionControllerTest extends WebTestCase
 		]));
 
 		$this->assertResponseIsSuccessful();
-		$this->assertMatchesRegularExpression('/by the rule: Hardcoded dates \{"1999":"1\.1"\} \(it gives no date in \d{4}\)/', $this->capturedBody['messages'][0]['content']);
+		$this->assertMatchesRegularExpression('/by the rule: Hardcoded dates \{"1999":"1\.1"\} \(it gives no date in \d{4}\)/', $this->capturedBodies[0]['messages'][0]['content']);
 	}
 
 	public function testUnknownAlgorithmIsABadRequest(): void
@@ -381,66 +270,10 @@ class GenerateDescriptionControllerTest extends WebTestCase
 		$this->assertResponseStatusCodeSame(400);
 	}
 
-	public function testADateDisagreementComesBackAsANoteAndIsCutOffTheText(): void
-	{
-		$client = $this->createAuthenticatedClient(new MockResponse(
-			self::answer("Opis.\nDATE: Źródła podają 15.04, datę ustanowiła fundacja X.\nSOURCE: none"),
-			['http_code' => 200],
-		));
-
-		$this->generate($client, 'description_pl');
-
-		$data = json_decode($client->getResponse()->getContent(), true);
-		$this->assertSame('Opis.', $data['result']);
-		$this->assertSame('Źródła podają 15.04, datę ustanowiła fundacja X.', $data['date_note']);
-	}
-
-	public function testAnAgreeingDateGivesNoNote(): void
-	{
-		$client = $this->createAuthenticatedClient(new MockResponse(self::answer("Opis.\nSOURCE: none\nDATE: OK"), ['http_code' => 200]));
-
-		$this->generate($client, 'description_pl');
-
-		$data = json_decode($client->getResponse()->getContent(), true);
-		$this->assertSame('Opis.', $data['result']);
-		$this->assertNull($data['date_note']);
-	}
-
-	public function testSourceNoneIsCutOffTheText(): void
-	{
-		$client = $this->createAuthenticatedClient(new MockResponse(self::answer("Opis.\n\nSOURCE: none"), ['http_code' => 200]));
-
-		$this->generate($client, 'description_pl');
-
-		$data = json_decode($client->getResponse()->getContent(), true);
-		$this->assertSame('Opis.', $data['result']);
-		$this->assertSame([], $data['sources']);
-	}
-
-	/**
-	 * The link belongs to the description, so the pages behind a translated name are not offered.
-	 */
-	public function testNameGenerationOffersNoSources(): void
-	{
-		$client = $this->createAuthenticatedClient(new MockResponse(json_encode([
-			'stop_reason' => 'end_turn',
-			'content' => [
-				self::searchResults('https://a.example.org'),
-				['type' => 'text', 'text' => 'Christmas'],
-			],
-		]), ['http_code' => 200]));
-
-		$this->generate($client, 'name');
-
-		$data = json_decode($client->getResponse()->getContent(), true);
-		$this->assertSame('Christmas', $data['result']);
-		$this->assertSame([], $data['sources']);
-	}
-
 	public function testADescriptionComesBackWithPlainPunctuation(): void
 	{
 		$client = $this->createAuthenticatedClient(new MockResponse(
-			self::answer("Święto „Dzień Kota” – to coś…\nSOURCE: none"),
+			self::answer("Święto „Dzień Kota” – to coś…"),
 			['http_code' => 200],
 		));
 
@@ -467,11 +300,10 @@ class GenerateDescriptionControllerTest extends WebTestCase
 	public static function taggedAnswers(): iterable
 	{
 		$notes = 'I have enough information. Now I\'ll write the description.';
-		yield 'notes before the text' => ['description', "$notes\n\n<result>\nThis day is fun.\n</result>\nSOURCE: none", 'This day is fun.'];
-		yield 'notes before a Polish text' => ['description_pl', "$notes\n<result>Opis.</result>\nDATE: ok\nSOURCE: none", 'Opis.'];
-		yield 'control lines inside the tags' => ['description_pl', "<result>Opis.\nDATE: ok\nSOURCE: none</result>", 'Opis.'];
-		yield 'a draft first' => ['description', "<result>Draft.</result>\nToo short.\n<result>Final.</result>\nSOURCE: none", 'Final.'];
-		yield 'no closing tag' => ['description', "$notes\n<result>This day is fun.\nSOURCE: none", 'This day is fun.'];
+		yield 'notes before the text' => ['description', "$notes\n\n<result>\nThis day is fun.\n</result>", 'This day is fun.'];
+		yield 'notes before a Polish text' => ['description_pl', "$notes\n<result>Opis.</result>", 'Opis.'];
+		yield 'a draft first' => ['description', "<result>Draft.</result>\nToo short.\n<result>Final.</result>", 'Final.'];
+		yield 'no closing tag' => ['description', "$notes\n<result>This day is fun.", 'This day is fun.'];
 		yield 'a name' => ['name', "I have enough information.\n\n<result>Cat Day</result>", 'Cat Day'];
 	}
 
@@ -485,7 +317,7 @@ class GenerateDescriptionControllerTest extends WebTestCase
 		$this->assertResponseIsSuccessful();
 		$data = json_decode($client->getResponse()->getContent(), true);
 		$this->assertSame($expected, $data['result']);
-		$this->assertStringContainsString('<result>', $this->capturedBody['system'][0]['text']);
+		$this->assertStringContainsString('<result>', $this->capturedBodies[0]['system'][0]['text']);
 	}
 
 	/** @return iterable<string, array{string, string, string, string}> */
@@ -493,9 +325,9 @@ class GenerateDescriptionControllerTest extends WebTestCase
 	{
 		yield 'refusal' => ['description', "I'm not able to write promotional content for this.", 'end_turn', 'refused'];
 		yield 'refusal line' => ['description_pl', 'REFUSED: Nazwa jest wulgarna.', 'end_turn', 'Nazwa jest wulgarna.'];
-		yield 'working notes' => ['description', "Now I'll write the full description:\n\nThis day is fun.\nSOURCE: none", 'end_turn', 'working notes'];
-		yield 'notes inside the tags' => ['description', "<result>Here is the final description:\n\nThis day is fun.</result>\nSOURCE: none", 'end_turn', 'working notes'];
-		yield 'empty tags' => ['description', "<result></result>\nSOURCE: none", 'end_turn', 'no text'];
+		yield 'working notes' => ['description', "Now I'll write the full description:\n\nThis day is fun.", 'end_turn', 'working notes'];
+		yield 'notes inside the tags' => ['description', "<result>Here is the final description:\n\nThis day is fun.</result>", 'end_turn', 'working notes'];
+		yield 'empty tags' => ['description', "<result></result>", 'end_turn', 'no text'];
 		yield 'foreign letters' => ['description_pl', 'Uczy ona о trudnych relациях z rodzicami i nie tylko.', 'end_turn', 'another alphabet'];
 		yield 'cut off' => ['description', 'This day is', 'max_tokens', 'cut off'];
 		yield 'refused by the API' => ['description', 'This day is', 'refusal', 'refused'];
@@ -530,9 +362,196 @@ class GenerateDescriptionControllerTest extends WebTestCase
 		]);
 
 		$this->assertResponseIsSuccessful();
-		$prompt = $this->capturedBody['messages'][0]['content'];
+		$prompt = $this->capturedBodies[0]['messages'][0]['content'];
 		$this->assertStringContainsString('Święto Wojsk Specjalnych', $prompt);
-		$this->assertStringContainsString('Święto polskich komandosów.', $prompt);
+		// Facts come from the list only; the description would be a second, unconfirmed source.
+		$this->assertStringNotContainsString('Święto polskich komandosów.', $prompt);
+	}
+
+	public function testATranslatedNameIsToldThePolishDescriptionToo(): void
+	{
+		$client = $this->createAuthenticatedClient(new MockResponse(self::answer('Special Forces Day'), ['http_code' => 200]));
+
+		$this->request($client, ['type' => 'name', 'source_description' => 'Święto polskich komandosów.']);
+
+		$this->assertResponseIsSuccessful();
+		$this->assertStringContainsString('Święto polskich komandosów.', $this->capturedBodies[0]['messages'][0]['content']);
+	}
+
+	public function testADescriptionNeedsFacts(): void
+	{
+		$client = $this->createAuthenticatedClient();
+
+		$this->request($client, ['facts' => [['claim' => 'Bez cytatu.', 'url' => 'https://a.example.org'], 'x']]);
+
+		$this->assertResponseStatusCodeSame(400);
+		$this->assertSame([], $this->capturedBodies);
+	}
+
+	public function testACoveredTextIsReturnedAsItIs(): void
+	{
+		$client = $this->createAuthenticatedClient(
+			new MockResponse(self::answer('<result>Opis o *Hana Matsuri*.</result>')),
+			new MockResponse(self::answer('{"unsupported": []}')),
+		);
+
+		$this->generate($client, 'description_pl');
+
+		$this->assertSame(['result' => 'Opis o Hana Matsuri.', 'unsupported' => []], json_decode($client->getResponse()->getContent(), true));
+		$this->assertCount(2, $this->capturedBodies);
+		$this->assertStringContainsString('Opis o Hana Matsuri.', $this->capturedBodies[1]['messages'][0]['content']);
+	}
+
+	public function testUncoveredSentencesAreGivenBackOnceAndWhatStaysIsReported(): void
+	{
+		$first = json_encode(['unsupported' => [['sentence' => 'Założył je Jan.', 'reason' => 'brak'], ['sentence' => 'Ma hymn.', 'reason' => 'brak']]]);
+		$client = $this->createAuthenticatedClient(
+			new MockResponse(self::answer('<result>Opis. Założył je Jan. Ma hymn.</result>')),
+			new MockResponse(self::answer($first)),
+			new MockResponse(self::answer('<result>Opis. Ma hymn.</result>')),
+			new MockResponse(self::answer('{"unsupported": [{"sentence": "Ma hymn.", "reason": "brak"}]}')),
+		);
+
+		$this->generate($client, 'description_pl');
+
+		$this->assertSame(
+			['result' => 'Opis. Ma hymn.', 'unsupported' => [['sentence' => 'Ma hymn.', 'reason' => 'brak']]],
+			json_decode($client->getResponse()->getContent(), true)
+		);
+		$this->assertCount(4, $this->capturedBodies);
+		$messages = $this->capturedBodies[2]['messages'];
+		$this->assertSame(['user', 'assistant', 'user'], array_column($messages, 'role'));
+		$this->assertStringContainsString('Założył je Jan.', $messages[2]['content']);
+	}
+
+	public function testAFailedCorrectionKeepsTheFirstTextWithItsWeakSentences(): void
+	{
+		$client = $this->createAuthenticatedClient(
+			new MockResponse(self::answer('<result>Opis. Ma hymn.</result>')),
+			new MockResponse(self::answer('{"unsupported": [{"sentence": "Ma hymn.", "reason": "brak"}]}')),
+			new MockResponse(json_encode(['error' => ['message' => 'Overloaded']]), ['http_code' => 529]),
+		);
+
+		$this->generate($client, 'description_pl');
+
+		$data = json_decode($client->getResponse()->getContent(), true);
+		$this->assertSame('Opis. Ma hymn.', $data['result']);
+		$this->assertCount(1, $data['unsupported']);
+	}
+
+	public function testAFailedCheckDoesNotCostTheText(): void
+	{
+		$client = $this->createAuthenticatedClient(
+			new MockResponse(self::answer('<result>Opis.</result>')),
+			new MockResponse(json_encode(['error' => ['message' => 'Overloaded']]), ['http_code' => 529]),
+		);
+
+		$this->generate($client, 'description_pl');
+
+		$this->assertSame(['result' => 'Opis.', 'unsupported' => null], json_decode($client->getResponse()->getContent(), true));
+	}
+
+	/** @return iterable<string, array{string, ?list<array{sentence: string, reason: string}>}> */
+	public static function looseCheckAnswers(): iterable
+	{
+		yield 'a bare sentence' => ['["Ma hymn."]', [['sentence' => 'Ma hymn.', 'reason' => '']]];
+		yield 'no reason' => ['[{"sentence": "Ma hymn."}]', [['sentence' => 'Ma hymn.', 'reason' => '']]];
+		yield 'an item without a sentence' => ['[{"text": "Ma hymn."}]', null];
+		yield 'one good item and one without a sentence' => ['[{"sentence": "Ma hymn.", "reason": "brak"}, 7]', null];
+	}
+
+	/** @param ?list<array{sentence: string, reason: string}> $expected */
+	#[DataProvider('looseCheckAnswers')]
+	public function testAnObjectionInAnotherShapeIsNeverTakenForCover(string $unsupported, ?array $expected): void
+	{
+		$client = $this->createAuthenticatedClient(
+			new MockResponse(self::answer('<result>Opis. Ma hymn.</result>')),
+			new MockResponse(self::answer('{"unsupported": ' . $unsupported . '}')),
+			// The correction, when there is one, fails: the first check's list is what comes back.
+			new MockResponse(json_encode(['error' => ['message' => 'Overloaded']]), ['http_code' => 529]),
+		);
+
+		$this->generate($client, 'description_pl');
+
+		$this->assertSame($expected, json_decode($client->getResponse()->getContent(), true)['unsupported']);
+	}
+
+	public function testOnlyFactsQuotedFromAnOpenedPageAreReturned(): void
+	{
+		$client = $this->createAuthenticatedClient(new MockResponse(json_encode(['stop_reason' => 'end_turn', 'content' => [
+			['type' => 'text', 'text' => 'Let me look.'],
+			// The search spells the first page without the slash it was opened with; it is still one source.
+			self::searchResults('https://a.example.org', 'https://b.example.org', 'https://unopened.example.org'),
+			self::page('https://a.example.org/', "The day was [founded](/x) in\n1920[3] by the \u{201C}Cat Club\u{201D}. It is marked with parades in every town."),
+			self::page('https://b.example.org', 'Children bake fish-shaped cookies for their cats.'),
+			['type' => 'text', 'text' => json_encode(['facts' => [
+				['claim' => 'Powstało w 1920 roku.', 'quote' => 'The day was founded in 1920 by the "Cat Club".', 'url' => 'https://a.example.org'],
+				['claim' => 'Dzieci pieką ciastka.', 'quote' => 'Children bake fish-shaped cookies', 'url' => 'https://a.example.org'],
+				['claim' => 'Są parady.', 'quote' => 'It is marked with parades in every town.', 'url' => 'https://a.example.org'],
+				['claim' => 'Rok się nie zgadza: 1921.', 'quote' => 'The day was founded in 1920 by the "Cat Club".', 'url' => 'https://a.example.org'],
+				['claim' => 'Zmyślone.', 'quote' => 'The king himself declared this day.', 'url' => 'https://a.example.org'],
+				['claim' => 'Za krótki cytat.', 'quote' => 'The day was', 'url' => 'https://a.example.org'],
+				'not a fact',
+			], 'date_note' => 'Źródła podają 15.04.'])],
+		]])));
+
+		$this->findFacts($client);
+
+		$this->assertResponseIsSuccessful();
+		$data = json_decode($client->getResponse()->getContent(), true);
+		$this->assertSame(['Powstało w 1920 roku.', 'Dzieci pieką ciastka.', 'Są parady.'], array_column($data['facts'], 'claim'));
+		// The second quote stands on another page than the one named.
+		$this->assertSame(['https://a.example.org/', 'https://b.example.org', 'https://a.example.org/'], array_column($data['facts'], 'url'));
+		$this->assertSame(4, $data['rejected']);
+		$this->assertSame('Źródła podają 15.04.', $data['date_note']);
+		$this->assertSame([
+			['url' => 'https://a.example.org/', 'title' => 'Opened page', 'recommended' => true],
+			['url' => 'https://b.example.org', 'title' => 'Opened page', 'recommended' => false],
+			['url' => 'https://unopened.example.org', 'title' => 'Page', 'recommended' => false],
+		], $data['sources']);
+
+		$this->assertSame(['web_search', 'web_fetch'], array_column($this->capturedBodies[0]['tools'], 'name'));
+		// Through code execution, the default, the model would not read the text its quotes are checked against.
+		$this->assertSame([['direct'], ['direct']], array_column($this->capturedBodies[0]['tools'], 'allowed_callers'));
+	}
+
+	public function testAPausedSearchIsResumedWithEverythingFoundSoFar(): void
+	{
+		$first = [self::searchResults('https://a.example.org')];
+		$second = [self::page('https://a.example.org', 'Cats have their own day since long ago.')];
+		$facts = '{"facts": [{"claim": "Koty mają święto.", "quote": "Cats have their own day", "url": "https://a.example.org"}], "date_note": null}';
+		$client = $this->createAuthenticatedClient(
+			new MockResponse(json_encode(['stop_reason' => 'pause_turn', 'content' => $first])),
+			new MockResponse(json_encode(['stop_reason' => 'pause_turn', 'content' => $second])),
+			new MockResponse(self::answer($facts)),
+		);
+
+		$this->findFacts($client);
+
+		$this->assertResponseIsSuccessful();
+		$this->assertCount(1, json_decode($client->getResponse()->getContent(), true)['facts']);
+		$messages = $this->capturedBodies[2]['messages'];
+		$this->assertSame(['user', 'assistant'], array_column($messages, 'role'));
+		$this->assertSame([...$first, ...$second], $messages[1]['content']);
+	}
+
+	/** @return iterable<string, array{string, string}> */
+	public static function uselessSearches(): iterable
+	{
+		yield 'nothing confirmed' => [self::answer('{"facts": [{"claim": "X.", "quote": "Never seen on any page.", "url": "https://a.example.org"}]}'), 'No fact about this holiday could be confirmed'];
+		yield 'not JSON' => [self::answer('I found nothing.'), 'malformed'];
+		yield 'cut off' => [json_encode(['stop_reason' => 'max_tokens', 'content' => []]), 'cut off'];
+	}
+
+	#[DataProvider('uselessSearches')]
+	public function testASearchWithoutFactsIsReported(string $answer, string $expected): void
+	{
+		$client = $this->createAuthenticatedClient(new MockResponse($answer));
+
+		$this->findFacts($client);
+
+		$this->assertResponseStatusCodeSame(502);
+		$this->assertStringContainsString($expected, json_decode($client->getResponse()->getContent(), true)['error']);
 	}
 
 	public function testWithoutAPolishTextThePromptHasNoTraceOfIt(): void
@@ -541,7 +560,7 @@ class GenerateDescriptionControllerTest extends WebTestCase
 
 		$this->generate($client, 'description');
 
-		$prompt = $this->capturedBody['messages'][0]['content'];
+		$prompt = $this->capturedBodies[0]['messages'][0]['content'];
 		$this->assertStringNotContainsString('{source}', $prompt);
 		$this->assertStringNotContainsString('polish_description', $prompt);
 	}
@@ -551,7 +570,14 @@ class GenerateDescriptionControllerTest extends WebTestCase
 	{
 		$client->request('POST', '/admin/api/generate', [], [], [
 			'CONTENT_TYPE' => 'application/json',
-		], json_encode($body + ['day' => 25, 'month' => 12, 'name' => 'Boże Narodzenie', 'language' => 'English']));
+		], json_encode($body + ['facts' => self::FACTS, 'day' => 25, 'month' => 12, 'name' => 'Boże Narodzenie', 'language' => 'English']));
+	}
+
+	private function findFacts(KernelBrowser $client): void
+	{
+		$client->request('POST', '/admin/api/generate/facts', [], [], [
+			'CONTENT_TYPE' => 'application/json',
+		], json_encode(['day' => 17, 'month' => 2, 'name' => 'Dzień Kota']));
 	}
 
 	private function generate(KernelBrowser $client, string $type): void
@@ -572,6 +598,20 @@ class GenerateDescriptionControllerTest extends WebTestCase
 		];
 	}
 
+	/** @return array<string, mixed> */
+	private static function page(string $url, string $text): array
+	{
+		return [
+			'type' => 'web_fetch_tool_result',
+			'tool_use_id' => 'srvtoolu_2',
+			'content' => ['type' => 'web_fetch_result', 'url' => $url, 'content' => [
+				'type' => 'document',
+				'source' => ['type' => 'text', 'media_type' => 'text/plain', 'data' => $text],
+				'title' => 'Opened page',
+			]],
+		];
+	}
+
 	private static function answer(string $text): string
 	{
 		return json_encode(['stop_reason' => 'end_turn', 'content' => [['type' => 'text', 'text' => $text]]]);
@@ -581,15 +621,13 @@ class GenerateDescriptionControllerTest extends WebTestCase
 	{
 		$client = static::createClient();
 
-		$capturedBody = &$this->capturedBody;
 		$capturedBodies = &$this->capturedBodies;
 		$onRequest = &$this->onRequest;
-		$mock = new MockHttpClient(function (string $method, string $url, array $options) use (&$mockResponses, &$capturedBody, &$capturedBodies, &$onRequest): MockResponse {
+		$mock = new MockHttpClient(function (string $method, string $url, array $options) use (&$mockResponses, &$capturedBodies, &$onRequest): MockResponse {
 			if ($onRequest !== null) {
 				$onRequest();
 			}
-			$capturedBody = json_decode($options['body'], true);
-			$capturedBodies[] = $capturedBody;
+			$capturedBodies[] = json_decode($options['body'], true);
 			return array_shift($mockResponses) ?? new MockResponse('{}');
 		});
 

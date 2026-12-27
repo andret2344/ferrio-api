@@ -1,0 +1,1 @@
+Zbierz fakty o święcie "{name}" obchodzonym {date}. Kraj/region: {country}.

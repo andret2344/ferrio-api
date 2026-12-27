@@ -31,4 +31,13 @@ final class PlainPunctuation
 	{
 		return strtr($text, self::REPLACEMENTS);
 	}
+
+	/**
+	 * Drops the asterisks of Markdown emphasis (*Hana Matsuri*): descriptions are shown as plain text.
+	 * Apart from apply(), because GeneratedTextGuard reads the asterisks around a foreign word first.
+	 */
+	public static function withoutEmphasis(string $text): string
+	{
+		return (string)preg_replace('/(\*{1,3})(?=[^\s*])([^*\n]*[^\s*])\1/u', '$2', $text);
+	}
 }
