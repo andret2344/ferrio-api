@@ -11,7 +11,7 @@ readonly class NthDayOfWeekInMonthResolver implements AlgorithmResolverInterface
 {
 	#[Override]
 	#[ArrayShape(['day' => "int", 'month' => "int"])]
-	public function calculate(array $args, int $year): array
+	public function calculate(array $args, int $year): ?array
 	{
 		$nth = $args['nth'];
 		$dayOfWeek = $args['dayOfWeek'];
@@ -23,6 +23,10 @@ readonly class NthDayOfWeekInMonthResolver implements AlgorithmResolverInterface
 		$diff = ($dayOfWeek - $currentDow + 7) % 7;
 		$firstOccurrence = $date->modify("+{$diff} days");
 		$target = $firstOccurrence->modify('+' . ($nth - 1) . ' weeks');
+		if ((int)$target->format('n') !== $month) {
+			// The month has no fifth one this year.
+			return null;
+		}
 
 		return [
 			'day' => (int)$target->format('j'),

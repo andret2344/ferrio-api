@@ -17,7 +17,7 @@ readonly class NthDayThenNextDayOfWeekResolver implements AlgorithmResolverInter
 
 	#[Override]
 	#[ArrayShape(['day' => "int", 'month' => "int"])]
-	public function calculate(array $args, int $year): array
+	public function calculate(array $args, int $year): ?array
 	{
 		$nth = $args['nth'];
 		$dayOfWeek = $args['dayOfWeek'];
@@ -29,6 +29,9 @@ readonly class NthDayThenNextDayOfWeekResolver implements AlgorithmResolverInter
 			'dayOfWeek' => $dayOfWeek,
 			'month' => $month,
 		], $year);
+		if ($base === null) {
+			return null;
+		}
 
 		$baseDate = new DateTimeImmutable("$year-{$base['month']}-{$base['day']}");
 		$nextDate = $baseDate->modify('+1 day');

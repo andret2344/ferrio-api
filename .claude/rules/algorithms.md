@@ -27,6 +27,8 @@ Available algorithms with v2 `args` → v3 `algorithmArgs` mapping (dayOfWeek us
   `{"nth": 4, "dayOfWeek": 4, "month": 11}` (4th Thursday of November = Thanksgiving)
 - `last_nth_day_of_week_in_month` — nth-to-last occurrence of a weekday in a month. Same keys as above:
   `{"nth": 1, "dayOfWeek": 1, "month": 5}` (last Monday of May = Memorial Day)
+- In all three `nth` algorithms (also `nth_day_then_next_day_of_week`) `nth` 5 gives no date (null) in a year whose month
+  has only four such days.
 - `first_day_of_week_after_date` — first weekday on or after a date. v2: hardcoded in script → v3:
   `{"dayOfWeek": 6, "month": 5, "day": 19}` (first Saturday on or after May 19). Optional `"inclusive": false` to
   exclude the start date.

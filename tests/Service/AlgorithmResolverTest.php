@@ -601,4 +601,22 @@ class AlgorithmResolverTest extends TestCase
 		$this->assertSame(18, $result['day']);
 		$this->assertSame(2, $result['month']);
 	}
+
+	public function testFifthDayOfWeekOnlyInYearsThatHaveIt(): void
+	{
+		// June 2026 has five Mondays, June 2027 four.
+		$args = ['nth' => 5, 'dayOfWeek' => 1, 'month' => 6];
+
+		$nth = new NthDayOfWeekInMonthResolver();
+		$this->assertSame(['day' => 29, 'month' => 6], $nth->calculate($args, 2026));
+		$this->assertNull($nth->calculate($args, 2027));
+
+		$last = new LastNthDayOfWeekInMonthResolver();
+		$this->assertSame(['day' => 1, 'month' => 6], $last->calculate($args, 2026));
+		$this->assertNull($last->calculate($args, 2027));
+
+		$next = new NthDayThenNextDayOfWeekResolver($nth);
+		$this->assertSame(['day' => 3, 'month' => 7], $next->calculate([...$args, 'afterDayOfWeek' => 5], 2026));
+		$this->assertNull($next->calculate([...$args, 'afterDayOfWeek' => 5], 2027));
+	}
 }

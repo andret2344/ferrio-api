@@ -11,7 +11,7 @@ readonly class LastNthDayOfWeekInMonthResolver implements AlgorithmResolverInter
 {
 	#[Override]
 	#[ArrayShape(['day' => "int", 'month' => "int"])]
-	public function calculate(array $args, int $year): array
+	public function calculate(array $args, int $year): ?array
 	{
 		$nth = $args['nth'];
 		$dayOfWeek = $args['dayOfWeek'];
@@ -25,6 +25,10 @@ readonly class LastNthDayOfWeekInMonthResolver implements AlgorithmResolverInter
 		$diff = ($currentDow - $dayOfWeek + 7) % 7;
 		$lastOccurrence = $lastDate->modify("-{$diff} days");
 		$target = $lastOccurrence->modify('-' . ($nth - 1) . ' weeks');
+		if ((int)$target->format('n') !== $month) {
+			// The month has no fifth one this year.
+			return null;
+		}
 
 		return [
 			'day' => (int)$target->format('j'),
