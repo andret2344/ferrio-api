@@ -181,7 +181,7 @@ class AdminController extends AbstractController
 	/**
 	 * @return array<string, mixed>
 	 */
-	private function floatingContext(string $algorithm, string $algorithmArgs): array
+	private function floatingContext(string $algorithm, ?string $algorithmArgs): array
 	{
 		return [
 			'algorithm' => $algorithm,

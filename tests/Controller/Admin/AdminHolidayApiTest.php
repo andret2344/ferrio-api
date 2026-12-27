@@ -231,6 +231,18 @@ class AdminHolidayApiTest extends WebTestCase
 		self::assertNull($metadata->algorithmArgs);
 	}
 
+	public function testDetailPageOpensForAFloatingHolidayWithoutArgs(): void
+	{
+		$metadata = $this->fresh(FloatingHolidayMetadata::class, $this->floatingId);
+		$metadata->algorithmArgs = null;
+		$this->entityManager->flush();
+
+		$crawler = $this->client->request('GET', '/admin/holiday/floating/' . $this->floatingId);
+
+		$this->assertResponseIsSuccessful();
+		self::assertSame('', $crawler->filter('#meta-algorithm-args')->text());
+	}
+
 	public function testSaveRefusedChangesNothing(): void
 	{
 		$body = $this->send('/admin/api/holiday/fixed/' . $this->fixedId, [
