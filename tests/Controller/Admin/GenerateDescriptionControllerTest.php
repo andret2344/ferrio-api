@@ -451,11 +451,37 @@ class GenerateDescriptionControllerTest extends WebTestCase
 		$this->assertSame(['result' => 'Opis.', 'unsupported' => null], json_decode($client->getResponse()->getContent(), true));
 	}
 
+	/** @return iterable<string, array{string, ?list<array{sentence: string, reason: string}>}> */
+	public static function looseCheckAnswers(): iterable
+	{
+		yield 'a bare sentence' => ['["Ma hymn."]', [['sentence' => 'Ma hymn.', 'reason' => '']]];
+		yield 'no reason' => ['[{"sentence": "Ma hymn."}]', [['sentence' => 'Ma hymn.', 'reason' => '']]];
+		yield 'an item without a sentence' => ['[{"text": "Ma hymn."}]', null];
+		yield 'one good item and one without a sentence' => ['[{"sentence": "Ma hymn.", "reason": "brak"}, 7]', null];
+	}
+
+	/** @param ?list<array{sentence: string, reason: string}> $expected */
+	#[DataProvider('looseCheckAnswers')]
+	public function testAnObjectionInAnotherShapeIsNeverTakenForCover(string $unsupported, ?array $expected): void
+	{
+		$client = $this->createAuthenticatedClient(
+			new MockResponse(self::answer('<result>Opis. Ma hymn.</result>')),
+			new MockResponse(self::answer('{"unsupported": ' . $unsupported . '}')),
+			// The correction, when there is one, fails: the first check's list is what comes back.
+			new MockResponse(json_encode(['error' => ['message' => 'Overloaded']]), ['http_code' => 529]),
+		);
+
+		$this->generate($client, 'description_pl');
+
+		$this->assertSame($expected, json_decode($client->getResponse()->getContent(), true)['unsupported']);
+	}
+
 	public function testOnlyFactsQuotedFromAnOpenedPageAreReturned(): void
 	{
 		$client = $this->createAuthenticatedClient(new MockResponse(json_encode(['stop_reason' => 'end_turn', 'content' => [
 			['type' => 'text', 'text' => 'Let me look.'],
-			self::searchResults('https://a.example.org/', 'https://b.example.org', 'https://unopened.example.org'),
+			// The search spells the first page without the slash it was opened with; it is still one source.
+			self::searchResults('https://a.example.org', 'https://b.example.org', 'https://unopened.example.org'),
 			self::page('https://a.example.org/', "The day was [founded](/x) in\n1920[3] by the \u{201C}Cat Club\u{201D}. It is marked with parades in every town."),
 			self::page('https://b.example.org', 'Children bake fish-shaped cookies for their cats.'),
 			['type' => 'text', 'text' => json_encode(['facts' => [

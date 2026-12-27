@@ -73,13 +73,28 @@ final readonly class DescriptionWriter
 		if (!is_array($listed)) {
 			return null;
 		}
-		$unsupported = [];
-		foreach ($listed as $item) {
-			if (is_array($item) && is_string($item['sentence'] ?? null)) {
-				$unsupported[] = ['sentence' => $item['sentence'], 'reason' => (string)($item['reason'] ?? '')];
-			}
+		$unsupported = array_map(self::uncovered(...), array_values($listed));
+		if (in_array(null, $unsupported, true)) {
+			// Skipping the item would report a sentence the check objected to as covered.
+			return null;
 		}
 		return $unsupported;
+	}
+
+	/** @return array{sentence: string, reason: string}|null null when the item names no sentence */
+	private static function uncovered(mixed $item): ?array
+	{
+		if (is_string($item)) {
+			$item = ['sentence' => $item];
+		}
+		if (!is_array($item) || !is_string($item['sentence'] ?? null) || trim($item['sentence']) === '') {
+			return null;
+		}
+		$reason = $item['reason'] ?? null;
+		if (!is_string($reason)) {
+			$reason = '';
+		}
+		return ['sentence' => $item['sentence'], 'reason' => $reason];
 	}
 
 	/**

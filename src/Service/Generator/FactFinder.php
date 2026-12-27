@@ -107,8 +107,13 @@ final readonly class FactFinder
 		foreach (array_keys($counts) as $url) {
 			$titles[$url] = $pages->title($url);
 		}
+		foreach ($searchResults as $url => $title) {
+			if (WebSearchResults::find($titles, $url) === null) {
+				$titles[$url] = $title;
+			}
+		}
 		$sources = [];
-		foreach (array_slice($titles + $searchResults, 0, self::MAX_SOURCES, true) as $url => $title) {
+		foreach (array_slice($titles, 0, self::MAX_SOURCES, true) as $url => $title) {
 			$sources[] = ['url' => $url, 'title' => $title, 'recommended' => $url === $recommended];
 		}
 		return $sources;
