@@ -36,8 +36,13 @@ class FloatingHolidayMetadata
 	#[ORM\Column(type: 'string')]
 	private(set) string $args;
 
-	#[ORM\Column(type: 'string', nullable: true)]
-	public ?string $algorithmArgs;
+	/**
+	 * The v3 args. An algorithm that takes none has an empty array; null is an old row never filled in.
+	 *
+	 * @var array<string, mixed>|null
+	 */
+	#[ORM\Column(type: 'json', nullable: true)]
+	public ?array $algorithmArgs;
 
 	#[ORM\OneToMany(targetEntity: FloatingHoliday::class, mappedBy: 'metadata', cascade: ['all'], orphanRemoval: true)]
 	private(set) Collection $holidays;
@@ -53,6 +58,7 @@ class FloatingHolidayMetadata
 
 	/**
 	 * @param Category[] $categories
+	 * @param array<string, mixed>|null $algorithmArgs
 	 */
 	public function __construct(
 		bool      $usual,
@@ -62,7 +68,7 @@ class FloatingHolidayMetadata
 		string    $args,
 		bool      $matureContent,
 		Algorithm $algorithm,
-		?string   $algorithmArgs = null)
+		?array    $algorithmArgs = null)
 	{
 		$this->usual = $usual;
 		$this->country = $country;

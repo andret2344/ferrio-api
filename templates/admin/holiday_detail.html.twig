@@ -85,7 +85,7 @@
 							<div class='mb-3'>
 								<label class='form-label' for='meta-algorithm-args'>Algorithm args (v3, JSON)</label>
 								<div class='d-flex align-items-start gap-2'>
-									<textarea id='meta-algorithm-args' class='form-control manage-input font-monospace' rows='6'>{{ algorithmArgs }}</textarea>
+									<textarea id='meta-algorithm-args' class='form-control manage-input font-monospace' rows='6'>{{ algorithmArgs|json_pretty }}</textarea>
 									<button type='button' class='btn btn-sm btn-outline-light flex-shrink-0'
 									        id='meta-algorithm-args-fill'
 									        title='Pre-fill with example'><i class='bi bi-magic'></i></button>

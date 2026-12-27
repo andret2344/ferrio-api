@@ -142,7 +142,7 @@ class AdminApiController extends AbstractController
 	 * country, mature flag, tags and the translations.
 	 *
 	 * @param array<mixed> $data
-	 * @return array{source: array{name: string, description: ?string, url: string, ai_generated: bool}, date: array{day: int, month: int}|null, algorithm: array{algorithm: Algorithm, args: string}|null, country: ?Country, mature: bool, tags: list<Category>, translations: array<string, array{language: Language, name: string, description: ?string, url: string, ai_generated: bool}>}
+	 * @return array{source: array{name: string, description: ?string, url: string, ai_generated: bool}, date: array{day: int, month: int}|null, algorithm: array{algorithm: Algorithm, args: array<string, mixed>}|null, country: ?Country, mature: bool, tags: list<Category>, translations: array<string, array{language: Language, name: string, description: ?string, url: string, ai_generated: bool}>}
 	 * @throws InvalidPayload
 	 */
 	private function form(HolidayKind $kind, array $data): array
@@ -211,11 +211,11 @@ class AdminApiController extends AbstractController
 	}
 
 	/**
-	 * The algorithm and its args, a JSON object kept as the admin typed it. The args must give a date;
-	 * blank ones are `{}` for an algorithm that takes none.
+	 * The algorithm and its args, sent as the JSON text the admin typed. They must give a date; blank
+	 * ones are empty args for an algorithm that takes none.
 	 *
 	 * @param array<mixed> $meta
-	 * @return array{algorithm: Algorithm, args: string}
+	 * @return array{algorithm: Algorithm, args: array<string, mixed>}
 	 * @throws InvalidPayload
 	 */
 	private function algorithm(array $meta): array
@@ -229,16 +229,17 @@ class AdminApiController extends AbstractController
 			if ($algorithm->takesArgs()) {
 				throw InvalidPayload::because('Algorithm args are required for this algorithm.');
 			}
-			return ['algorithm' => $algorithm, 'args' => '{}'];
+			return ['algorithm' => $algorithm, 'args' => []];
 		}
 		if (!is_string($rawArgs)) {
 			throw InvalidPayload::because('Algorithm args must be sent as a raw JSON string.');
 		}
-		$args = trim($rawArgs);
-		if (!json_decode($args) instanceof stdClass) {
+		// Decoded to an array, `{}` and `[]` look the same; only the first is an object.
+		if (!json_decode($rawArgs) instanceof stdClass) {
 			throw InvalidPayload::because('Algorithm args must be a JSON object.');
 		}
-		$errors = $this->algorithmResolver->argsErrors($algorithm, json_decode($args, true));
+		$args = json_decode($rawArgs, true);
+		$errors = $this->algorithmResolver->argsErrors($algorithm, $args);
 		if ($errors !== []) {
 			throw new InvalidPayload(array_map(fn(string $error) => sprintf('Algorithm args: %s.', $error), $errors));
 		}

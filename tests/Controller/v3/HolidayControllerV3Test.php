@@ -429,7 +429,7 @@ class HolidayControllerV3Test extends WebTestCase
 			json_encode([2026, 6]),
 			true,
 			Algorithm::HARDCODED_DATES,
-			json_encode(['2026' => '10.6']),
+			['2026' => '10.6'],
 		);
 		$this->em->persist($matureMetadata);
 		$matureHoliday = new FloatingHoliday($language, $matureMetadata, 'Mature Floating', 'Mature only', null);

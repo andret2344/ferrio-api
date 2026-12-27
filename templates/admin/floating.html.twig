@@ -39,7 +39,7 @@
 							</td>
 							<td>
 								<code class='floating-algorithm'>{{ m.algorithm.value }}</code>
-								{% if m.algorithmArgs %}
+								{% if m.algorithmArgs is not null %}
 									<span class='floating-args-info'
 									      data-bs-toggle='tooltip'
 									      data-bs-custom-class='args-tooltip'

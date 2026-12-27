@@ -67,7 +67,7 @@ class AdminController extends AbstractController
 		if ($kind === HolidayKind::FIXED) {
 			$context = [...$context, ...$this->newFixedDateContext($request)];
 		} else {
-			$context = [...$context, ...$this->floatingContext(Algorithm::HARDCODED_DATES->value, '')];
+			$context = [...$context, ...$this->floatingContext(Algorithm::HARDCODED_DATES->value, null)];
 		}
 
 		// Each step overrides the one before: ?name=&url= is kept for links built by hand, an import
@@ -179,9 +179,10 @@ class AdminController extends AbstractController
 	}
 
 	/**
+	 * @param array<string, mixed>|null $algorithmArgs
 	 * @return array<string, mixed>
 	 */
-	private function floatingContext(string $algorithm, ?string $algorithmArgs): array
+	private function floatingContext(string $algorithm, ?array $algorithmArgs): array
 	{
 		return [
 			'algorithm' => $algorithm,

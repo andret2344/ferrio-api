@@ -120,7 +120,7 @@ class AdminHolidayApiTest extends WebTestCase
 		$this->assertResponseIsSuccessful();
 		$metadata = $this->fresh(FloatingHolidayMetadata::class, $body['id']);
 		self::assertSame(Algorithm::EASTER_OFFSET, $metadata->algorithm);
-		self::assertSame('{"offset": 60}', $metadata->algorithmArgs);
+		self::assertSame(['offset' => 60], $metadata->algorithmArgs);
 		self::assertSame('Święto Testowe', $this->row(FloatingHoliday::class, $body['id'], 'pl')->name);
 	}
 
@@ -233,7 +233,7 @@ class AdminHolidayApiTest extends WebTestCase
 		$this->assertResponseIsSuccessful();
 		$metadata = $this->fresh(FloatingHolidayMetadata::class, $this->floatingId);
 		self::assertSame(Algorithm::EARTH_HOUR, $metadata->algorithm);
-		self::assertSame('{}', $metadata->algorithmArgs);
+		self::assertSame([], $metadata->algorithmArgs);
 	}
 
 	public function testEarthHourTakesAnEmptyObject(): void
@@ -244,7 +244,9 @@ class AdminHolidayApiTest extends WebTestCase
 		]);
 
 		$this->assertResponseIsSuccessful();
-		self::assertSame('{}', $this->fresh(FloatingHolidayMetadata::class, $body['id'])->algorithmArgs);
+		self::assertSame([], $this->fresh(FloatingHolidayMetadata::class, $body['id'])->algorithmArgs);
+		$crawler = $this->client->request('GET', $body['redirect']);
+		self::assertSame('{}', $crawler->filter('#meta-algorithm-args')->text());
 	}
 
 	public function testDetailPageOpensForAFloatingHolidayWithoutArgs(): void

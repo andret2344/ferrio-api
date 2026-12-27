@@ -138,14 +138,7 @@ class HolidayState
 		if (!$metadata instanceof FloatingHolidayMetadata) {
 			return null;
 		}
-		$args = null;
-		if ($metadata->algorithmArgs !== null && trim($metadata->algorithmArgs) !== '') {
-			$decoded = json_decode($metadata->algorithmArgs, true);
-			if (is_array($decoded)) {
-				$args = self::normalize($decoded);
-			}
-		}
-		return ['algorithm' => $metadata->algorithm->value, 'args' => $args];
+		return ['algorithm' => $metadata->algorithm->value, 'args' => self::normalize($metadata->algorithmArgs)];
 	}
 
 	/**

@@ -58,8 +58,9 @@ Available algorithms with v2 `args` → v3 `algorithmArgs` mapping (dayOfWeek us
 First the structure: each resolver's `argsRules()` (built from `ArgRules`) names every key with its type and range, and
 unknown keys are refused - a new key has to be added there too. Then the date: the args must give one this year or next,
 so a `hardcoded_dates` holiday whose dates have run out cannot be saved, whatever is edited, until a date is added.
-Blank args are refused, except for an algorithm with `takesArgs()` false (Earth Hour), stored as `{}`. Rows older than
+Blank args are refused, except for an algorithm with `takesArgs()` false (Earth Hour), stored as empty args. Rows older than
 these checks may hold null or args that no longer pass.
 
-`algorithmArgs` is stored as a JSON column. Common pitfalls: JSON keys must always be quoted strings (e.g., `"2026"` not
+`algorithmArgs` is a JSON column and a PHP array. MySQL drops the formatting and reorders the keys, and empty args are
+`[]` in PHP, so show them only through the `json_pretty` Twig filter, which prints `{}`. Common pitfalls: JSON keys must always be quoted strings (e.g., `"2026"` not
 `2026`) and trailing commas are not allowed.

@@ -54,8 +54,8 @@
 								{% else %}
 									<td><code class='floating-algorithm'>{{ m.algorithm.value }}</code></td>
 									<td>
-										{% if m.algorithmArgs %}
-											<code class='floating-args'>{{ m.algorithmArgs }}</code>
+										{% if m.algorithmArgs is not null %}
+											<code class='floating-args'>{{ m.algorithmArgs|json_pretty }}</code>
 										{% else %}
 											<span class='text-muted'>—</span>
 										{% endif %}

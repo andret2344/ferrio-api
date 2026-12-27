@@ -16,15 +16,16 @@ class JsonExtension extends AbstractExtension
 		];
 	}
 
-	public function jsonPretty(?string $json): string
+	/**
+	 * A stored JSON object as text to read or edit. The cast keeps an empty one `{}`, not `[]`.
+	 *
+	 * @param array<string, mixed>|null $object
+	 */
+	public function jsonPretty(?array $object): string
 	{
-		if ($json === null || trim($json) === '') {
+		if ($object === null) {
 			return '';
 		}
-		$decoded = json_decode($json, true);
-		if ($decoded === null && json_last_error() !== JSON_ERROR_NONE) {
-			return $json;
-		}
-		return json_encode($decoded, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+		return json_encode((object)$object, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 	}
 }

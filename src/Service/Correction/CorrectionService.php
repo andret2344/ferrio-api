@@ -463,7 +463,7 @@ class CorrectionService
 			case CorrectionField::ALGORITHM:
 				/** @var FloatingHolidayMetadata $metadata */
 				$metadata->algorithm = Algorithm::from($after['algorithm']);
-				$metadata->algorithmArgs = (string)json_encode((object)$after['args'], JSON_UNESCAPED_UNICODE);
+				$metadata->algorithmArgs = $after['args'];
 				return;
 			case CorrectionField::COUNTRY:
 				$country = null;

@@ -89,14 +89,13 @@ readonly class HolidayServiceV3
 		$result = [];
 		foreach ($holidays as $holiday) {
 			$metadata = $holiday->metadata;
-			if ($metadata->algorithmArgs === null || $metadata->algorithmArgs === '') {
+			if ($metadata->algorithmArgs === null) {
 				continue;
 			}
 			if ($metadata->matureContent && !$includeMatureContent) {
 				continue;
 			}
-			$args = json_decode($metadata->algorithmArgs, true);
-			$resolved = $this->algorithmResolver->resolve($metadata->algorithm, $args, $year);
+			$resolved = $this->algorithmResolver->resolve($metadata->algorithm, $metadata->algorithmArgs, $year);
 
 			if ($resolved === null) {
 				continue;
