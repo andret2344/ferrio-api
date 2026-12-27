@@ -2613,6 +2613,27 @@ table.reports-table thead th.sortable {
     }
   }
 
+  .holiday-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 4px;
+  }
+
+  .holiday-tag {
+    padding: 1px 8px;
+    background-color: #12122a;
+    border: 1px solid #22224a;
+    border-radius: 999px;
+    color: #8888b0;
+    font-size: 11px;
+    line-height: 1.5;
+  }
+
+  .holiday-menu-col {
+    width: 1%;
+  }
+
   .translation-count-chip-partial {
     background-color: rgba(255, 193, 7, 0.18);
     color: #ffd76a;

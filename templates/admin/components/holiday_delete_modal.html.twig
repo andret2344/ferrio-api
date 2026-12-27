@@ -1,0 +1,24 @@
+{# "Delete holiday?" of the holiday lists; assets/holidayList.ts fills in which one. #}
+<div class='modal fade' id='holiday-delete-modal' tabindex='-1' aria-hidden='true' data-csrf-token='{{ csrf_token('holiday_save') }}'>
+	<div class='modal-dialog modal-dialog-centered'>
+		<div class='modal-content bg-dark text-light'>
+			<div class='modal-header'>
+				<h5 class='modal-title'><i class='bi bi-exclamation-triangle me-2'></i>Delete holiday?</h5>
+				<button type='button' class='btn-close btn-close-white' data-bs-dismiss='modal' aria-label='Close'></button>
+			</div>
+			<div class='modal-body'>
+				<p><strong data-role='name'></strong> (<span data-role='when'></span>)</p>
+				<p class='mb-0'>
+					This will permanently remove the holiday, its translations (<span data-role='translations'></span>), tag links,
+					and error reports. This action cannot be undone.
+				</p>
+			</div>
+			<div class='modal-footer'>
+				<button type='button' class='btn btn-outline-light' data-bs-dismiss='modal'>No</button>
+				<button type='button' class='btn btn-danger' data-role='confirm'>
+					<i class='bi bi-trash me-1'></i>Yes, delete
+				</button>
+			</div>
+		</div>
+	</div>
+</div>

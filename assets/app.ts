@@ -4,6 +4,7 @@ import axios from 'axios';
 import './csrfProtection';
 import './reports';
 import './rowNavigation';
+import './holidayList';
 import './sidebar';
 import './holidayDetail';
 import './languages';

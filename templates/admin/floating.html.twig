@@ -15,13 +15,8 @@
 					<thead>
 					<tr>
 						<th scope='col'>#</th>
-						<th scope='col'>Country</th>
 						<th scope='col'>Algorithm</th>
-						<th scope='col'>Name (PL)</th>
-						<th scope='col' class='text-center'>Tags</th>
-						<th scope='col' class='text-center usual-col'>Type</th>
-						<th scope='col' class='text-center'>Translations</th>
-						<th scope='col' class='mature-col'><span class='visually-hidden'>Mature</span></th>
+						{% include 'admin/components/holiday_head_cells.html.twig' only %}
 					</tr>
 					</thead>
 					<tbody>
@@ -30,14 +25,7 @@
 						<tr class='tr-holiday tr-holiday-clickable' role='button' tabindex='0'
 						    data-href='{{ path('admin_holiday_detail', {kind: 'floating', id: m.id}) }}'>
 							<th scope='row'>{{ m.id }}</th>
-							<td>
-								{% if m.country %}
-									{{ m.country.isoCode }} - {{ m.country.englishName }}
-								{% else %}
-									International
-								{% endif %}
-							</td>
-							<td>
+							<td class='text-nowrap'>
 								<code class='floating-algorithm'>{{ m.algorithm.value }}</code>
 								{% if m.algorithmArgs is not null %}
 									<span class='floating-args-info'
@@ -49,11 +37,17 @@
 									</span>
 								{% endif %}
 							</td>
-							<td>{{ holiday.name }}</td>
-							<td class='text-center'>{{ tagCounts[m.id]|default(0) }}</td>
-							<td class='text-center usual-col'>{% include 'admin/components/usual_badge.html.twig' with {usual: m.usual} only %}</td>
-							<td class='text-center'>{% include 'admin/components/translation_count.html.twig' with {count: translationCounts[m.id]|default(0), total: targetLanguageCount} only %}</td>
-							<td class='mature-col'>{% include 'admin/components/mature_badge.html.twig' with {mature: m.matureContent} only %}</td>
+							{% include 'admin/components/holiday_cells.html.twig' with {
+								kind: 'floating',
+								id: m.id,
+								name: holiday.name,
+								when: m.algorithm.label,
+								country: m.country ? m.country.isoCode ~ ' - ' ~ m.country.englishName : null,
+								usual: m.usual,
+								mature: m.matureContent,
+								tags: tagNames[m.id] ?? [],
+								completeness: completeness[m.id],
+							} only %}
 						</tr>
 					{% else %}
 						<tr>
@@ -63,6 +57,7 @@
 					</tbody>
 				</table>
 			</div>
+			{% include 'admin/components/holiday_delete_modal.html.twig' only %}
 		</div>
 	</main>
 {% endblock %}

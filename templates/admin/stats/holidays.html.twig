@@ -83,7 +83,7 @@
 								{% if row.fixed_missing > 0 %}
 									<a class='no-a translation-link'
 									   href='{{ path('admin_missing', {kind: 'fixed', lang: row.language.code}) }}'
-									   title='{{ row.fixed_missing }} fixed holidays without a {{ row.language.code }} translation'>
+									   title='{{ row.fixed_missing }} fixed holidays without a complete {{ row.language.code }} translation'>
 										{{ row.fixed }} / {{ fixedTotal }}
 									</a>
 								{% else %}
@@ -94,7 +94,7 @@
 								{% if row.floating_missing > 0 %}
 									<a class='no-a translation-link'
 									   href='{{ path('admin_missing', {kind: 'floating', lang: row.language.code}) }}'
-									   title='{{ row.floating_missing }} floating holidays without a {{ row.language.code }} translation'>
+									   title='{{ row.floating_missing }} floating holidays without a complete {{ row.language.code }} translation'>
 										{{ row.floating }} / {{ floatingTotal }}
 									</a>
 								{% else %}

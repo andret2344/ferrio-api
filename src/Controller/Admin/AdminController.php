@@ -314,9 +314,8 @@ class AdminController extends AbstractController
 		return $this->render('admin/fixed.html.twig', [
 			'fixed_holidays' => $fixedHolidays,
 			'month' => $month,
-			'translationCounts' => $this->metrics->fixedTranslationCountsByMetadata($month),
-			'targetLanguageCount' => $this->metrics->targetLanguageCount(),
-			'tagCounts' => $this->metrics->fixedTagCountsByMetadata($month),
+			'completeness' => $this->metrics->completeness(HolidayKind::FIXED, $month),
+			'tagNames' => $this->metrics->tagNames(HolidayKind::FIXED, $month),
 		]);
 	}
 
@@ -337,9 +336,8 @@ class AdminController extends AbstractController
 			->getResult();
 		return $this->render('admin/floating.html.twig', [
 			'floating_holidays' => $polishHolidays,
-			'translationCounts' => $this->metrics->floatingTranslationCountsByMetadata(),
-			'targetLanguageCount' => $this->metrics->targetLanguageCount(),
-			'tagCounts' => $this->metrics->floatingTagCountsByMetadata(),
+			'completeness' => $this->metrics->completeness(HolidayKind::FLOATING),
+			'tagNames' => $this->metrics->tagNames(HolidayKind::FLOATING),
 		]);
 	}
 
@@ -363,8 +361,9 @@ class AdminController extends AbstractController
 			->addSelect('cat')
 			->where('h.language = :pl')
 			->andWhere(sprintf(
-				'm.id NOT IN (SELECT IDENTITY(t.metadata) FROM %s t WHERE t.language = :lang)',
+				'm.id NOT IN (SELECT IDENTITY(t.metadata) FROM %s t WHERE t.language = :lang AND %s)',
 				$entityClass,
+				AdminMetricsService::completeRow('t'),
 			))
 			->setParameter('pl', Language::DEFAULT_CODE)
 			->setParameter('lang', $language->code);
