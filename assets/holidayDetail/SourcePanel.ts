@@ -53,6 +53,10 @@ export class SourcePanel {
         return this.description.value.trim();
     }
 
+    sourceUrl(): string {
+        return this.url.value();
+    }
+
     isDirty(): boolean {
         return this.snapshot() !== this.original;
     }

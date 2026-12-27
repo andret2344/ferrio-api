@@ -42,6 +42,10 @@ export class TranslationsPanel {
         return this.removedFromServer.size > 0 || this.sections.some(section => section.hasPendingChanges());
     }
 
+    sourceUrls(): string[] {
+        return this.sections.map(section => section.sourceUrl());
+    }
+
     /** Every language to save: removed stored ones as empty (the server deletes them), then the changed ones. */
     payload(): Record<string, TranslationPayload> {
         const payload: Record<string, TranslationPayload> = {};

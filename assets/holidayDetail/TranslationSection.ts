@@ -77,6 +77,10 @@ export class TranslationSection {
         return {name, description: this.description.value, url: this.url.value(), ai_generated: this.aiSwitch.checked};
     }
 
+    sourceUrl(): string {
+        return this.url.value();
+    }
+
     focus(): void {
         this.nameInput.focus();
     }

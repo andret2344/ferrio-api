@@ -306,6 +306,23 @@ describe('Facts', () => {
         expect(urls().slice(3)).toEqual(['/admin/api/generate/facts', '/admin/api/generate']);
     });
 
+    it('are looked for from the Source URLs on the page, each once', async () => {
+        await open({translations: {en: {name: 'Cat Day', description: null, url: 'https://un.org/cats'}}});
+        type(byId('source-url'), ' https://un.org/cats ');
+        answerWith({result: 'x', unsupported: []});
+        await generate(byId('source-description-ai'));
+        expect(post.mock.calls[0][1]).toMatchObject({source_urls: ['https://un.org/cats']});
+    });
+
+    it('are not looked for again when a suggested page becomes the Source URL', async () => {
+        await open({translations: {en: {name: 'Cat Day', description: null}}});
+        answerWith({result: 'x', unsupported: []});
+        await generate(byId('source-description-ai'));
+        type(byId('source-url'), 'https://example.org/a');
+        await generate(role(section('en'), 'ai-description'));
+        expect(urls().filter(url => url === '/admin/api/generate/facts')).toHaveLength(1);
+    });
+
     it('are shared by two descriptions generated at the same time', async () => {
         await open({translations: {en: {name: 'Cat Day', description: null}}});
         answerWith({result: 'x', unsupported: []});

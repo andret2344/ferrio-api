@@ -43,6 +43,10 @@ class GenerateDescriptionController extends AbstractController
 	private const int MAX_FACTS = 40;
 	private const int MAX_FACT_LENGTH = 1500;
 
+	/** Fewer than the pages FactFinder may open, so that some are left for what its search finds. */
+	private const int MAX_SAVED_URLS = 3;
+	private const int MAX_URL_LENGTH = 2048;
+
 	public function __construct(
 		private readonly EntityManagerInterface $entityManager,
 		private readonly AlgorithmResolver      $algorithmResolver,
@@ -57,11 +61,12 @@ class GenerateDescriptionController extends AbstractController
 	#[Route('/generate/facts', name: 'admin_generate_facts', methods: ['POST'])]
 	public function facts(Request $request): JsonResponse
 	{
-		$vars = $this->holiday(JsonBody::of($request) ?? [], true);
+		$data = JsonBody::of($request) ?? [];
+		$vars = $this->holiday($data, true);
 		if ($vars === null) {
 			return $this->incomplete();
 		}
-		return $this->answer($request, fn() => $this->factFinder->find($vars));
+		return $this->answer($request, fn() => $this->factFinder->find($vars, self::savedUrlsOf($data['source_urls'] ?? null)));
 	}
 
 	#[Route('/generate', name: 'admin_generate', methods: ['POST'])]
@@ -169,6 +174,23 @@ class GenerateDescriptionController extends AbstractController
 			throw new AnthropicFailure($problem);
 		}
 		return ['result' => PlainPunctuation::withoutEmphasis($name)];
+	}
+
+	/**
+	 * The Source URLs on the page that can be opened, each once.
+	 *
+	 * @return list<string>
+	 */
+	private static function savedUrlsOf(mixed $listed): array
+	{
+		if (!is_array($listed)) {
+			return [];
+		}
+		$usable = array_filter(
+			$listed,
+			fn(mixed $url) => is_string($url) && strlen($url) <= self::MAX_URL_LENGTH && WebSearchResults::isHttpUrl($url)
+		);
+		return array_slice(array_values(array_unique($usable)), 0, self::MAX_SAVED_URLS);
 	}
 
 	/**

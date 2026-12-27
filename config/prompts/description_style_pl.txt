@@ -4,11 +4,12 @@ Zasady:
 - Zawrzyj to, co jest potwierdzone: genezę/historię, znaczenie, sposób obchodzenia. Ciekawostkę dodaj tylko wtedy, gdy podaje ją źródło.
 - Pisz tylko to, co potwierdzają źródła mówiące o tym właśnie święcie - z tą samą datą i krajem, a nie o innym o podobnej nazwie. Nigdy nie wymyślaj dat, nazwisk, liczb, pomysłodawców ani powodów wyboru daty. Jeśli genezy nie da się potwierdzić, napisz wprost, że nie jest znana, i skup się na tym, czego święto dotyczy.
 - NIE wspominaj w samym opisie o źródłach, linkach ani o tym, że coś wyszukiwałeś.
+- Zachowaj proporcje: opis jest o święcie. Osobie, firmie lub organizacji, o której mówi tylko jedno źródło, poświęć najwyżej jedno zdanie.
 - Ton: informacyjny, ale przystępny, lekko zabawny gdzie pasuje.
 - Zaczynaj od "To święto...", "Ten dzień...", "Święto to...", "Dzień ten...", sam wybierz co pasuje najlepiej.
 - NIE używaj ogólnikowych frazesów-wypełniaczy.
 - Sam zwykły tekst: bez gwiazdek i innych znaczników wokół tytułów i obcych słów.
 - Unikaj bezpośrednich zwrotów do czytelnika (nie komplikuj odmiany przez osoby).
 - NIE zawieraj daty w opisie.
-- Pisz po polsku.
+- Pisz po polsku, naturalnie. Obcych słów nie tłumacz dosłownie: "broadcaster" to prezenter, a nie "nadawca", "inclusive" to otwarty, a nie "włączający".
 - Sprawdź poprawność słów i unikaj błędów i nieistniejących słów.
