@@ -10,13 +10,16 @@ paths:
   - "src/Service/AdminMetricsService.php"
   - "config/prompts/**"
   - "templates/admin/holiday_detail.html.twig"
-  - "templates/admin/create.html.twig"
+  - "templates/admin/fixed.html.twig"
   - "templates/admin/floating.html.twig"
   - "assets/holidayDetail.ts"
   - "assets/holidayDetail/**"
   - "tests/assets/holidayDetail*"
   - "assets/aiGenerate.ts"
-  - "assets/create.ts"
+  - "templates/admin/components/holiday_*"
+  - "assets/rowNavigation.ts"
+  - "assets/holidayList.ts"
+  - "src/DTO/HolidayCompleteness.php"
   - "tests/Controller/Admin/GenerateDescriptionControllerTest.php"
   - "tests/Service/GeneratedTextGuardTest.php"
   - "tests/Controller/Admin/AdminApiControllerTest.php"
@@ -24,10 +27,14 @@ paths:
 
 ## Holiday list & detail pages (Admin UI)
 
-List views (`/admin/create/{month}` for fixed, `/admin/floating` for floating) are read-only summaries. Each row is a
+List views (`/admin/fixed/{month}` for fixed, `/admin/floating` for floating) are read-only summaries. Each row is a
 button linking to the **holiday detail page** at `/admin/holiday/{kind}/{id}` (kind ∈ `fixed` | `floating`). Each row
-also shows a `XX/YY` translation count (translations present / total non-Polish languages) sourced from
-`AdminMetricsService::{fixed,floating}TranslationCountsByMetadata`. Each list view has an "Add holiday" button in the
+shows its tags under the name and a status badge: a green tick, or a yellow warning with the number of gaps and the
+details in a tooltip (`HolidayCompleteness`, from `AdminMetricsService::completeness`). A translation counts only with
+both a name and a description - `AdminMetricsService::completeRow` is the one definition, shared with `/admin/missing`,
+the dashboard and the stats; `translationCountsByLanguage` counts every row, because the language delete warns with it.
+Everything right of the date/algorithm column is `components/holiday_cells.html.twig` for both lists. The row menu
+(open in new tab, convert, delete) deletes through `assets/holidayList.ts` and the detail page's endpoint. Each list view has an "Add holiday" button in the
 topbar that links to `/admin/holiday/{kind}/new` (the fixed page passes the current month as `?month=N` so the new
 page pre-fills it). There is no separate translate page — translation editing lives on the detail page.
 

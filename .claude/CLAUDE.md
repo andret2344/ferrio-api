@@ -135,7 +135,7 @@ Breaking one of these is a bug, whatever the tests say:
   interface properties, components with state and `render()`, Vitest) are in `rules/typescript.md`.
 - CI runs on GitHub Actions (`.github/workflows/ci.yml`): PHPUnit on PHP 8.6, Vitest (`frontend`), the contract-fixture and
   destructive-migration checks, and - on a push to `main` only - the image build (see `rules/deploy.md`).
-- Composer is at `C:\Tools\php85-ts\composer.bat` (not on PATH in bash).
+- Composer is at `C:\Tools\php86-nts\composer.bat` (not on PATH in bash).
 
 ## Commits
 

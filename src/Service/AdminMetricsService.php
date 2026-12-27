@@ -2,6 +2,7 @@
 
 namespace App\Service;
 
+use App\DTO\HolidayCompleteness;
 use App\Entity\Category;
 use App\Entity\FixedHoliday;
 use App\Entity\FixedHolidayError;
@@ -17,6 +18,7 @@ use App\Enum\Algorithm;
 use App\Enum\HolidayKind;
 use App\Enum\ReportKind;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\QueryBuilder;
 
 class AdminMetricsService
 {
@@ -78,7 +80,9 @@ class AdminMetricsService
 	}
 
 	/**
-	 * @return array<string, int> map of language code => total translated holidays (fixed + floating)
+	 * Every stored row, complete or not: what deleting the language would remove.
+	 *
+	 * @return array<string, int> map of language code => stored holiday names (fixed + floating)
 	 */
 	public function translationCountsByLanguage(): array
 	{
@@ -101,7 +105,16 @@ class AdminMetricsService
 	}
 
 	/**
-	 * @return array{fixed: array<string, int>, floating: array<string, int>} per-kind map of language code => translated holiday count
+	 * DQL condition for a complete name row: a name and a description. The one definition of
+	 * "translated" behind the lists, the missing pages and the stats.
+	 */
+	public static function completeRow(string $alias): string
+	{
+		return sprintf('TRIM(%1$s.name) <> \'\' AND TRIM(%1$s.description) <> \'\'', $alias);
+	}
+
+	/**
+	 * @return array{fixed: array<string, int>, floating: array<string, int>} per-kind map of language code => completely translated holidays
 	 */
 	public function translationCountsByLanguageAndKind(): array
 	{
@@ -113,6 +126,7 @@ class AdminMetricsService
 			$rows = $this->entityManager->createQueryBuilder()
 				->select('IDENTITY(h.language) AS code', 'COUNT(h.name) AS cnt')
 				->from($kind->holidayClass(), 'h')
+				->where(self::completeRow('h'))
 				->groupBy('h.language')
 				->getQuery()
 				->getResult();
@@ -134,44 +148,69 @@ class AdminMetricsService
 	}
 
 	/**
-	 * @return array<int, int> map of metadata id => number of non-Polish translations
+	 * What each holiday of a kind still lacks, on the fixed list only those of its month.
+	 *
+	 * @return array<int, HolidayCompleteness> by metadata id; every holiday with a name in any language
 	 */
-	public function fixedTranslationCountsByMetadata(?int $month = null): array
-	{
-		return $this->translationCountsByMetadata(FixedHoliday::class, $month);
-	}
-
-	/**
-	 * @return array<int, int> map of metadata id => number of non-Polish translations
-	 */
-	public function floatingTranslationCountsByMetadata(): array
-	{
-		return $this->translationCountsByMetadata(FloatingHoliday::class, null);
-	}
-
-	/**
-	 * @param class-string $entityClass
-	 * @return array<int, int>
-	 */
-	private function translationCountsByMetadata(string $entityClass, ?int $month): array
+	public function completeness(HolidayKind $kind, ?int $month = null): array
 	{
 		$qb = $this->entityManager->createQueryBuilder()
-			->select('IDENTITY(h.metadata) AS metadataId', 'COUNT(h.name) AS cnt')
-			->from($entityClass, 'h')
-			->where('IDENTITY(h.language) <> :pl')
+			->select('m.id AS metadataId', 'IDENTITY(h.language) AS code')
+			->addSelect("CASE WHEN TRIM(h.name) <> '' THEN 1 ELSE 0 END AS hasName")
+			->addSelect("CASE WHEN TRIM(h.description) <> '' THEN 1 ELSE 0 END AS hasDescription")
+			->from($kind->holidayClass(), 'h')
+			->join('h.metadata', 'm');
+		$this->limitToMonth($qb, $month);
+
+		$rows = [];
+		foreach ($qb->getQuery()->getResult() as $row) {
+			$rows[(int)$row['metadataId']][$row['code']] = [(bool)$row['hasName'], (bool)$row['hasDescription']];
+		}
+		$targets = $this->targetLanguageCodes();
+		return array_map(fn(array $byLanguage) => $this->completenessOf($byLanguage, $targets), $rows);
+	}
+
+	/**
+	 * @param array<string, array{bool, bool}> $byLanguage language code => has a name, has a description
+	 * @param list<string> $targets
+	 */
+	private function completenessOf(array $byLanguage, array $targets): HolidayCompleteness
+	{
+		$noName = [];
+		$noDescription = [];
+		$missing = [];
+		foreach ($targets as $code) {
+			[$hasName, $hasDescription] = $byLanguage[$code] ?? [false, false];
+			if (!$hasName && !$hasDescription) {
+				$missing[] = $code;
+			} else if (!$hasName) {
+				$noName[] = $code;
+			} else if (!$hasDescription) {
+				$noDescription[] = $code;
+			}
+		}
+		return new HolidayCompleteness($byLanguage[Language::DEFAULT_CODE][1] ?? false, count($targets), $noName, $noDescription, $missing);
+	}
+
+	/** @return list<string> every language but the Polish source */
+	private function targetLanguageCodes(): array
+	{
+		return $this->entityManager->createQueryBuilder()
+			->select('l.code')
+			->from(Language::class, 'l')
+			->where('l.code <> :pl')
 			->setParameter('pl', Language::DEFAULT_CODE)
-			->groupBy('h.metadata');
+			->orderBy('l.code', 'ASC')
+			->getQuery()
+			->getSingleColumnResult();
+	}
+
+	private function limitToMonth(QueryBuilder $qb, ?int $month): void
+	{
 		if ($month !== null) {
-			$qb->join('h.metadata', 'm')
-				->andWhere('m.month = :month')
+			$qb->andWhere('m.month = :month')
 				->setParameter('month', $month);
 		}
-		$rows = $qb->getQuery()->getResult();
-		$counts = [];
-		foreach ($rows as $row) {
-			$counts[(int)$row['metadataId']] = (int)$row['cnt'];
-		}
-		return $counts;
 	}
 
 	/**
@@ -218,41 +257,23 @@ class AdminMetricsService
 	}
 
 	/**
-	 * @return array<int, int> map of metadata id => number of tags
+	 * @return array<int, list<string>> metadata id => its tags' Polish names (the slug where there is none)
 	 */
-	public function fixedTagCountsByMetadata(?int $month = null): array
-	{
-		return $this->tagCountsByMetadata(FixedHolidayMetadata::class, $month);
-	}
-
-	/**
-	 * @return array<int, int> map of metadata id => number of tags
-	 */
-	public function floatingTagCountsByMetadata(): array
-	{
-		return $this->tagCountsByMetadata(FloatingHolidayMetadata::class, null);
-	}
-
-	/**
-	 * @param class-string $metadataClass
-	 * @return array<int, int>
-	 */
-	private function tagCountsByMetadata(string $metadataClass, ?int $month): array
+	public function tagNames(HolidayKind $kind, ?int $month = null): array
 	{
 		$qb = $this->entityManager->createQueryBuilder()
-			->select('m.id AS metadataId', 'COUNT(c.id) AS cnt')
-			->from($metadataClass, 'm')
-			->leftJoin('m.categories', 'c')
-			->groupBy('m.id');
-		if ($month !== null) {
-			$qb->andWhere('m.month = :month')->setParameter('month', $month);
-		}
-		$rows = $qb->getQuery()->getResult();
-		$counts = [];
-		foreach ($rows as $row) {
-			$counts[(int)$row['metadataId']] = (int)$row['cnt'];
-		}
-		return $counts;
-	}
+			->select('m.id AS metadataId', 'c.slug', 't.name')
+			->from($kind->metadataClass(), 'm')
+			->join('m.categories', 'c')
+			->leftJoin('c.translations', 't', 'WITH', 't.language = :pl')
+			->setParameter('pl', Language::DEFAULT_CODE)
+			->orderBy('c.slug', 'ASC');
+		$this->limitToMonth($qb, $month);
 
+		$names = [];
+		foreach ($qb->getQuery()->getResult() as $row) {
+			$names[(int)$row['metadataId']][] = $row['name'] ?? $row['slug'];
+		}
+		return $names;
+	}
 }

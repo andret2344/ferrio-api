@@ -1,0 +1,65 @@
+{# The cells both holiday lists share. `when` is the date or the algorithm, for the delete question. #}
+{% set shown_tags = 3 %}
+{% set convert_kind = kind == 'fixed' ? 'floating' : 'fixed' %}
+{% set gaps = completeness.gaps %}
+<td>
+	<div class='holiday-name'>{{ name }}</div>
+	{% if tags is not empty %}
+		<div class='holiday-tags'>
+			{% for tag in tags|slice(0, shown_tags) %}
+				<span class='holiday-tag'>{{ tag }}</span>
+			{% endfor %}
+			{% if tags|length > shown_tags %}
+				<span class='holiday-tag' title='{{ tags|slice(shown_tags)|join(', ') }}'>+{{ tags|length - shown_tags }}</span>
+			{% endif %}
+		</div>
+	{% endif %}
+</td>
+<td class='text-nowrap'>{{ country ?? 'International' }}</td>
+<td class='text-center usual-col'>{% include 'admin/components/usual_badge.html.twig' with {usual: usual} only %}</td>
+<td class='mature-col'>{% include 'admin/components/mature_badge.html.twig' with {mature: mature} only %}</td>
+<td class='text-center'>
+	<span class='badge {{ gaps == 0 ? 'translation-count-chip-full' : 'translation-count-chip-partial' }}'
+	      data-bs-toggle='tooltip'
+	      data-bs-custom-class='args-tooltip'
+	      data-bs-placement='left'
+	      title='{{ completeness.summary }}'>
+		{% if gaps == 0 %}
+			<i class='bi bi-check-lg'></i><span class='visually-hidden'>Complete</span>
+		{% else %}
+			<i class='bi bi-exclamation-triangle me-1'></i>{{ gaps }}<span class='visually-hidden'> missing</span>
+		{% endif %}
+	</span>
+</td>
+<td class='holiday-menu-col'>
+	<div class='dropdown'>
+		{# The fixed strategy lets the menu out of .table-responsive, which clips what overflows it. #}
+		<button class='btn btn-sm btn-outline-light' type='button' data-bs-toggle='dropdown'
+		        data-bs-popper-config='{"strategy":"fixed"}' aria-expanded='false'
+		        aria-label='Actions for {{ name }}' title='Actions'>
+			<i class='bi bi-three-dots-vertical'></i>
+		</button>
+		<ul class='dropdown-menu dropdown-menu-dark dropdown-menu-end'>
+			<li>
+				<a class='dropdown-item' href='{{ path('admin_holiday_detail', {kind: kind, id: id}) }}' target='_blank' rel='noopener'>
+					<i class='bi bi-box-arrow-up-right me-2'></i>Open in new tab
+				</a>
+			</li>
+			<li>
+				<a class='dropdown-item' href='{{ path('admin_holiday_new', {kind: convert_kind, from: kind, fromId: id}) }}'>
+					<i class='bi bi-arrow-left-right me-2'></i>Convert to {{ convert_kind }}
+				</a>
+			</li>
+			<li><hr class='dropdown-divider'></li>
+			<li>
+				<button type='button' class='dropdown-item text-danger'
+				        data-holiday-delete='{{ path('admin_api_holiday_delete', {kind: kind, id: id}) }}'
+				        data-name='{{ name }}'
+				        data-when='{{ when }}'
+				        data-translations='{{ completeness.storedTranslations }}'>
+					<i class='bi bi-trash me-2'></i>Delete
+				</button>
+			</li>
+		</ul>
+	</div>
+</td>

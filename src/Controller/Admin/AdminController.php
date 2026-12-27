@@ -98,7 +98,7 @@ class AdminController extends AbstractController
 		if ($metadata instanceof FixedHolidayMetadata) {
 			$context['day'] = $metadata->day;
 			$context['month'] = $metadata->month;
-			$context['backUrl'] = $this->generateUrl('admin_create_month', ['month' => $metadata->month]);
+			$context['backUrl'] = $this->generateUrl('admin_fixed_month', ['month' => $metadata->month]);
 			$context['backLabel'] = sprintf('Fixed · %s', date('F', mktime(0, 0, 0, $metadata->month, 1)));
 		} else {
 			$context = [...$context, ...$this->floatingContext($metadata->algorithm->value, $metadata->algorithmArgs)];
@@ -165,7 +165,7 @@ class AdminController extends AbstractController
 		$context = [
 			'day' => '',
 			'month' => '',
-			'backUrl' => $this->generateUrl('admin_create'),
+			'backUrl' => $this->generateUrl('admin_fixed'),
 			'backLabel' => 'Fixed',
 		];
 		if ($day >= 1 && $day <= 31) {
@@ -173,7 +173,7 @@ class AdminController extends AbstractController
 		}
 		if ($month >= 1 && $month <= 12) {
 			$context['month'] = (string)$month;
-			$context['backUrl'] = $this->generateUrl('admin_create_month', ['month' => $month]);
+			$context['backUrl'] = $this->generateUrl('admin_fixed_month', ['month' => $month]);
 		}
 		return $context;
 	}
@@ -234,7 +234,7 @@ class AdminController extends AbstractController
 		if ($kind === HolidayKind::FIXED && $prefill->day !== null && $prefill->month !== null) {
 			$context['day'] = (string)$prefill->day;
 			$context['month'] = (string)$prefill->month;
-			$context['backUrl'] = $this->generateUrl('admin_create_month', ['month' => $prefill->month]);
+			$context['backUrl'] = $this->generateUrl('admin_fixed_month', ['month' => $prefill->month]);
 		}
 		if ($prefill->countryCode !== null && $this->entityManager->getRepository(Country::class)->find($prefill->countryCode) !== null) {
 			$context['countryCode'] = $prefill->countryCode;
@@ -301,22 +301,21 @@ class AdminController extends AbstractController
 		];
 	}
 
-	#[Route('/create', name: 'create')]
-	public function create(): Response
+	#[Route('/fixed', name: 'fixed')]
+	public function fixed(): Response
 	{
-		return $this->redirectToRoute('admin_create_month', ['month' => (int)date('m')]);
+		return $this->redirectToRoute('admin_fixed_month', ['month' => (int)date('m')]);
 	}
 
-	#[Route('/create/{month<^([1-9]|1[0-2])$>}', name: 'create_month')]
-	public function createMonth(int $month): Response
+	#[Route('/fixed/{month<^([1-9]|1[0-2])$>}', name: 'fixed_month')]
+	public function fixedMonth(int $month): Response
 	{
 		$fixedHolidays = $this->fixedHolidayRepository->findAllByLanguage(Language::DEFAULT_CODE, matureContent: true, month: $month);
-		return $this->render('admin/create.html.twig', [
+		return $this->render('admin/fixed.html.twig', [
 			'fixed_holidays' => $fixedHolidays,
 			'month' => $month,
-			'translationCounts' => $this->metrics->fixedTranslationCountsByMetadata($month),
-			'targetLanguageCount' => $this->metrics->targetLanguageCount(),
-			'tagCounts' => $this->metrics->fixedTagCountsByMetadata($month),
+			'completeness' => $this->metrics->completeness(HolidayKind::FIXED, $month),
+			'tagNames' => $this->metrics->tagNames(HolidayKind::FIXED, $month),
 		]);
 	}
 
@@ -337,9 +336,8 @@ class AdminController extends AbstractController
 			->getResult();
 		return $this->render('admin/floating.html.twig', [
 			'floating_holidays' => $polishHolidays,
-			'translationCounts' => $this->metrics->floatingTranslationCountsByMetadata(),
-			'targetLanguageCount' => $this->metrics->targetLanguageCount(),
-			'tagCounts' => $this->metrics->floatingTagCountsByMetadata(),
+			'completeness' => $this->metrics->completeness(HolidayKind::FLOATING),
+			'tagNames' => $this->metrics->tagNames(HolidayKind::FLOATING),
 		]);
 	}
 
@@ -363,8 +361,9 @@ class AdminController extends AbstractController
 			->addSelect('cat')
 			->where('h.language = :pl')
 			->andWhere(sprintf(
-				'm.id NOT IN (SELECT IDENTITY(t.metadata) FROM %s t WHERE t.language = :lang)',
+				'm.id NOT IN (SELECT IDENTITY(t.metadata) FROM %s t WHERE t.language = :lang AND %s)',
 				$entityClass,
+				AdminMetricsService::completeRow('t'),
 			))
 			->setParameter('pl', Language::DEFAULT_CODE)
 			->setParameter('lang', $language->code);
