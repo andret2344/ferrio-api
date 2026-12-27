@@ -1,7 +1,7 @@
 {% extends 'base.html.twig' %}
 {% block title %}Fixed Holidays - Ferrio Admin{% endblock %}
 {% block body %}
-	<main class='section-manage-main' data-page='admin-create' data-current-month='{{ month }}'>
+	<main class='section-manage-main' data-page='admin-fixed' data-current-month='{{ month }}'>
 		{% include 'components/sidebar.html.twig' %}
 		{% set toolbar_html %}
 			<a href='{{ path('admin_holiday_new', {kind: 'fixed'}) }}?month={{ month }}'
@@ -12,7 +12,7 @@
 		{% include 'components/topbar.html.twig' with {pageTitle: 'Fixed Holidays', toolbar: toolbar_html} %}
 		<div class='manage-content'>
 			<div id="toast-container" class="toast-container position-fixed bottom-0 end-0 p-3"></div>
-			{% include 'components/month-navigation.html.twig' with {'month': month, 'url': '/admin/create/'} %}
+			{% include 'components/month-navigation.html.twig' with {'month': month, 'url': '/admin/fixed/'} %}
 			<div class='table-responsive'>
 				<table class="table table-dark table-striped table-hover align-middle">
 					<caption>Holidays</caption>
@@ -61,7 +61,7 @@
 					</tbody>
 				</table>
 			</div>
-			{% include 'components/month-navigation.html.twig' with {'month': month, 'url': '/admin/create/'} %}
+			{% include 'components/month-navigation.html.twig' with {'month': month, 'url': '/admin/fixed/'} %}
 		</div>
 	</main>
 {% endblock %}

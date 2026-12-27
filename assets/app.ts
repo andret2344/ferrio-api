@@ -3,7 +3,7 @@ import * as bootstrap from 'bootstrap';
 import axios from 'axios';
 import './csrfProtection';
 import './reports';
-import './create';
+import './rowNavigation';
 import './sidebar';
 import './holidayDetail';
 import './languages';

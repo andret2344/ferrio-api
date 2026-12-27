@@ -16,7 +16,7 @@
    (Inbox), how it is doing (Stats), who has access (People). A group holding the current page always
    starts open (assets/sidebar.ts), so every page must belong to exactly one *Active list below. #}
 {% set holidayPage = route in ['admin_holiday_detail', 'admin_holiday_new'] %}
-{% set fixedActive = route in ['admin_create', 'admin_create_month'] or (holidayPage and routeKind == 'fixed') %}
+{% set fixedActive = route in ['admin_fixed', 'admin_fixed_month'] or (holidayPage and routeKind == 'fixed') %}
 {% set floatingActive = route == 'admin_floating' or (holidayPage and routeKind == 'floating') %}
 {% set contentActive = fixedActive or floatingActive or route == 'admin_search'
 	or route starts with 'admin_tags_' or route starts with 'admin_languages_' or route starts with 'admin_polls_' %}
@@ -63,7 +63,7 @@
 				<span class='sidebar-label'>Content</span>
 				<i class='bi bi-chevron-down sidebar-chevron'></i>
 			</button>
-			<a href='{{ path('admin_create') }}'
+			<a href='{{ path('admin_fixed') }}'
 			   class='sidebar-subitem no-a {{ fixedActive ? 'sidebar-item-active' : '' }}'
 			   {{ _self.title('Fixed', counts.fixed) }}>
 				<i class='bi bi-calendar-event sidebar-subitem-icon'></i>
