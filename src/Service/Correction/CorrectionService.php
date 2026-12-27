@@ -27,7 +27,6 @@ use App\Service\Import\HolidayImportService;
 use DateTimeImmutable;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\ORM\EntityManagerInterface;
-use Throwable;
 
 /**
  * Agents' corrections of stored holidays, start to end: filing one (`submit`), the admin's decision on
@@ -363,28 +362,10 @@ class CorrectionService
 					throw CorrectionException::invalid(sprintf('changes.tags: not in GET /agent/vocabulary: %s. Ask for a missing tag in "reason" instead.', implode(', ', $unknown)));
 				}
 			}
-			if ($change->field === CorrectionField::ALGORITHM && !$this->givesDates($change->after)) {
+			if ($change->field === CorrectionField::ALGORITHM && !$this->resolver->givesDate(Algorithm::from($change->after['algorithm']), $change->after['args'])) {
 				throw CorrectionException::invalid('changes.algorithm: these args give no date this year or next; check them against the algorithm.');
 			}
 		}
-	}
-
-	/**
-	 * @param array{algorithm: string, args: array<string, mixed>} $value
-	 */
-	private function givesDates(array $value): bool
-	{
-		$year = (int)(new DateTimeImmutable())->format('Y');
-		foreach ([$year, $year + 1] as $candidate) {
-			try {
-				if ($this->resolver->resolve(Algorithm::from($value['algorithm']), $value['args'], $candidate) !== null) {
-					return true;
-				}
-			} catch (Throwable) {
-				// Malformed args are the same answer as no date.
-			}
-		}
-		return false;
 	}
 
 	/**
@@ -479,7 +460,7 @@ class CorrectionService
 			case CorrectionField::ALGORITHM:
 				/** @var FloatingHolidayMetadata $metadata */
 				$metadata->algorithm = Algorithm::from($after['algorithm']);
-				$metadata->algorithmArgs = (string)json_encode($after['args'], JSON_UNESCAPED_UNICODE);
+				$metadata->algorithmArgs = (string)json_encode((object)$after['args'], JSON_UNESCAPED_UNICODE);
 				return;
 			case CorrectionField::COUNTRY:
 				$country = null;

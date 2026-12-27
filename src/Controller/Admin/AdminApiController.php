@@ -14,11 +14,13 @@ use App\Enum\HolidayKind;
 use App\Handler\CountryLookupTrait;
 use App\Http\InvalidPayload;
 use App\Http\JsonBody;
+use App\Service\AlgorithmResolver;
 use App\Service\Correction\HolidayState;
 use App\Service\HolidayRemover;
 use App\Service\Import\HolidayImportService;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\ORM\EntityManagerInterface;
+use stdClass;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -33,6 +35,7 @@ class AdminApiController extends AbstractController
 	public function __construct(
 		private readonly EntityManagerInterface $entityManager,
 		private readonly HolidayImportService   $importService,
+		private readonly AlgorithmResolver      $algorithmResolver,
 	)
 	{
 	}
@@ -139,7 +142,7 @@ class AdminApiController extends AbstractController
 	 * country, mature flag, tags and the translations.
 	 *
 	 * @param array<mixed> $data
-	 * @return array{source: array{name: string, description: ?string, url: string, ai_generated: bool}, date: array{day: int, month: int}|null, algorithm: array{algorithm: Algorithm, args: ?string}|null, country: ?Country, mature: bool, tags: list<Category>, translations: array<string, array{language: Language, name: string, description: ?string, url: string, ai_generated: bool}>}
+	 * @return array{source: array{name: string, description: ?string, url: string, ai_generated: bool}, date: array{day: int, month: int}|null, algorithm: array{algorithm: Algorithm, args: string}|null, country: ?Country, mature: bool, tags: list<Category>, translations: array<string, array{language: Language, name: string, description: ?string, url: string, ai_generated: bool}>}
 	 * @throws InvalidPayload
 	 */
 	private function form(HolidayKind $kind, array $data): array
@@ -158,7 +161,7 @@ class AdminApiController extends AbstractController
 		if ($kind === HolidayKind::FIXED) {
 			$date = self::date($meta);
 		} else {
-			$algorithm = self::algorithm($meta);
+			$algorithm = $this->algorithm($meta);
 		}
 		return [
 			'source' => $sourceEntry,
@@ -208,13 +211,14 @@ class AdminApiController extends AbstractController
 	}
 
 	/**
-	 * The algorithm and its args, a JSON object kept as the admin typed it; blank args are none.
+	 * The algorithm and its args, a JSON object kept as the admin typed it. The args must give a date;
+	 * blank ones are `{}` for an algorithm that takes none.
 	 *
 	 * @param array<mixed> $meta
-	 * @return array{algorithm: Algorithm, args: ?string}
+	 * @return array{algorithm: Algorithm, args: string}
 	 * @throws InvalidPayload
 	 */
-	private static function algorithm(array $meta): array
+	private function algorithm(array $meta): array
 	{
 		$algorithm = Algorithm::tryFrom((string)($meta['algorithm'] ?? ''));
 		if ($algorithm === null) {
@@ -222,15 +226,20 @@ class AdminApiController extends AbstractController
 		}
 		$rawArgs = $meta['algorithm_args'] ?? null;
 		if ($rawArgs === null || (is_string($rawArgs) && trim($rawArgs) === '')) {
-			return ['algorithm' => $algorithm, 'args' => null];
+			if ($algorithm->takesArgs()) {
+				throw InvalidPayload::because('Algorithm args are required for this algorithm.');
+			}
+			return ['algorithm' => $algorithm, 'args' => '{}'];
 		}
 		if (!is_string($rawArgs)) {
 			throw InvalidPayload::because('Algorithm args must be sent as a raw JSON string.');
 		}
 		$args = trim($rawArgs);
-		$decoded = json_decode($args, true);
-		if (!is_array($decoded) || array_is_list($decoded)) {
+		if (!json_decode($args) instanceof stdClass) {
 			throw InvalidPayload::because('Algorithm args must be a JSON object.');
+		}
+		if (!$this->algorithmResolver->givesDate($algorithm, json_decode($args, true))) {
+			throw InvalidPayload::because('These algorithm args give no date this year or next; check them against the algorithm.');
 		}
 		return ['algorithm' => $algorithm, 'args' => $args];
 	}

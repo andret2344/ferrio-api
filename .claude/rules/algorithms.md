@@ -54,5 +54,10 @@ Available algorithms with v2 `args` → v3 `algorithmArgs` mapping (dayOfWeek us
   date was moved). `{"defaultDay": 6, "defaultMonth": 4, "changes": [{"fromYear": 2023, "day": 23, "month": 4}]}`
   (April 6 before 2023, April 23 from 2023 on). `changes` are applied in order; the last matching `fromYear` wins.
 
+`AlgorithmResolver::givesDate` decides whether args may be stored, for the admin form and agent corrections alike: they
+must give a real date this year or next, and a PHP warning (a missing key) counts as a failure. So a `hardcoded_dates`
+holiday whose dates have run out cannot be saved, whatever is edited, until a date is added. Blank args are refused,
+except for an algorithm with `takesArgs()` false (Earth Hour), stored as `{}`; older rows may still hold null.
+
 `algorithmArgs` is stored as a JSON column. Common pitfalls: JSON keys must always be quoted strings (e.g., `"2026"` not
 `2026`) and trailing commas are not allowed.

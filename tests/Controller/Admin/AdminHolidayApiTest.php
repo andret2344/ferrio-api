@@ -137,6 +137,12 @@ class AdminHolidayApiTest extends WebTestCase
 		yield 'algorithm' => ['floating', ['source' => ['name' => 'X'], 'metadata' => ['algorithm' => 'nope']], 'Invalid algorithm.'];
 		yield 'args not a string' => ['floating', ['source' => ['name' => 'X'], 'metadata' => ['algorithm' => 'easter_offset', 'algorithm_args' => ['offset' => 1]]], 'Algorithm args must be sent as a raw JSON string.'];
 		yield 'args a list' => ['floating', ['source' => ['name' => 'X'], 'metadata' => ['algorithm' => 'easter_offset', 'algorithm_args' => '[1]']], 'Algorithm args must be a JSON object.'];
+		$noDate = 'These algorithm args give no date this year or next; check them against the algorithm.';
+		yield 'no args' => ['floating', ['source' => ['name' => 'X'], 'metadata' => ['algorithm' => 'easter_offset', 'algorithm_args' => null]], 'Algorithm args are required for this algorithm.'];
+		yield 'blank args' => ['floating', ['source' => ['name' => 'X'], 'metadata' => ['algorithm' => 'easter_offset', 'algorithm_args' => '  ']], 'Algorithm args are required for this algorithm.'];
+		yield 'empty args' => ['floating', ['source' => ['name' => 'X'], 'metadata' => ['algorithm' => 'easter_offset', 'algorithm_args' => '{}']], $noDate];
+		yield 'args with a typo' => ['floating', ['source' => ['name' => 'X'], 'metadata' => ['algorithm' => 'nth_day_of_week_in_month', 'algorithm_args' => '{"nth": 1, "dayOfWeek": 1, "mnth": 5}']], $noDate];
+		yield 'only past dates' => ['floating', ['source' => ['name' => 'X'], 'metadata' => ['algorithm' => 'hardcoded_dates', 'algorithm_args' => '{"1999": "1.1"}']], $noDate];
 		yield 'unknown language' => ['fixed', ['source' => ['name' => 'X'], 'translations' => ['xx' => ['name' => 'Y']], 'metadata' => $fixed], 'Unknown language "xx".'];
 		yield 'source language as a translation' => ['fixed', ['source' => ['name' => 'X'], 'translations' => ['pl' => ['name' => 'Y']], 'metadata' => $fixed], 'Invalid language code "pl".'];
 		yield 'translation not an object' => ['fixed', ['source' => ['name' => 'X'], 'translations' => ['en' => 'Y'], 'metadata' => $fixed], 'Invalid payload for language "en".'];
@@ -228,7 +234,18 @@ class AdminHolidayApiTest extends WebTestCase
 		$this->assertResponseIsSuccessful();
 		$metadata = $this->fresh(FloatingHolidayMetadata::class, $this->floatingId);
 		self::assertSame(Algorithm::EARTH_HOUR, $metadata->algorithm);
-		self::assertNull($metadata->algorithmArgs);
+		self::assertSame('{}', $metadata->algorithmArgs);
+	}
+
+	public function testEarthHourTakesAnEmptyObject(): void
+	{
+		$body = $this->send('/admin/api/holiday/floating', [
+			'source' => ['name' => 'Godzina dla Ziemi'],
+			'metadata' => ['algorithm' => Algorithm::EARTH_HOUR->value, 'algorithm_args' => '{}'],
+		]);
+
+		$this->assertResponseIsSuccessful();
+		self::assertSame('{}', $this->fresh(FloatingHolidayMetadata::class, $body['id'])->algorithmArgs);
 	}
 
 	public function testDetailPageOpensForAFloatingHolidayWithoutArgs(): void

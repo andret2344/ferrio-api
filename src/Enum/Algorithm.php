@@ -74,6 +74,14 @@ enum Algorithm: string
 	}
 
 	/**
+	 * Whether the algorithm needs args at all; one that does not is stored with `{}`.
+	 */
+	public function takesArgs(): bool
+	{
+		return $this !== self::EARTH_HOUR;
+	}
+
+	/**
 	 * @return class-string<\App\Service\Algorithm\AlgorithmResolverInterface>
 	 */
 	public function resolverClass(): string
