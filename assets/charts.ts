@@ -10,7 +10,7 @@ const PALETTE = ['#3987e5', '#199e70', '#c98500', '#008300', '#9085e9', '#e66767
 
 const SURFACE = '#0c0c24';
 const GRID = '#1a1a3a';
-const TICK = '#7a7a9a';
+const TICK = '#9090b0';
 const LABEL = '#c8c8e0';
 
 type ChartKind = 'line' | 'bar' | 'stacked_bar' | 'horizontal_bar' | 'doughnut';

@@ -56,3 +56,9 @@ POST endpoints driven by `assets/reports.ts`, which only starts `assets/reports/
 summary counts, sorting; rows reorder only on a header click), `ReportRow` (a row's data attributes are its state and
 are updated after a decision or a ban), one `ModerationModal` per page with `ReporterCard` and a `SuggestionContent` or
 `ErrorContent`, and `DeleteConfirm`. Formatting without DOM is in `reports/format.ts`.
+
+Colours: the panel has one, dark theme, declared in `base.html.twig` (`data-bs-theme='dark'`) with Bootstrap's variables
+set at the top of `assets/styles/app.scss`. Never rely on the browser's forced dark mode to judge a page: turn it off.
+Text needs a contrast of 4.5:1 on `#16163a` - greys no darker than `#8484a6`, indigo no darker than `#7c7cd0`. A modal
+may stand outside `.section-manage-main`; styles of shared controls therefore live in the `.section-manage-main, .modal`
+block.
