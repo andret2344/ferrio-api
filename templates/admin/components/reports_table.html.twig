@@ -123,7 +123,7 @@
 					<td class='platform-col' data-sort-value='{{ platformValue }}'>{{ _self.platform_icon(platformValue) }}</td>
 					{% if isError %}
 						<td data-sort-value='{{ reportType }}'>
-							<span class='badge bg-light text-dark'>{{ r.reportType.value|lower|replace({'_': ' '})|capitalize }}</span>
+							<span class='badge text-bg-secondary'>{{ r.reportType.value|lower|replace({'_': ' '})|capitalize }}</span>
 						</td>
 						{% if r.description %}
 							<td class='description-cell' data-sort-value='{{ r.description|e('html_attr') }}'>
