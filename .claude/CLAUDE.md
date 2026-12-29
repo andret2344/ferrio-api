@@ -140,7 +140,9 @@ Breaking one of these is a bug, whatever the tests say:
 ## Commits
 
 Commit finished, verified work on your own, without asking - one commit per topic, so the history reads and
-reverts piece by piece - and say afterwards what was committed. Never push.
+reverts piece by piece. When the work is done, push the working branch and open a pull request to `main` (or add to
+the one already open), also without asking, and say afterwards what is in it. Never push to `main` and never merge.
+No signatures: no `Co-Authored-By`, session link or "Generated with" line in commits and pull requests.
 
 ## Where the rest lives
 
