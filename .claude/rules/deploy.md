@@ -51,4 +51,6 @@ Consequences for code:
   (9001, everything else - panel, login on `/`, `/agent`); nginx picks one by `map $request_uri`. A new public
   route outside `/v<N>/` would land on `admin` - widen the map. A new pool needs `clear_env = no`, or it loses
   the secrets from the environment.
+- nginx gzips JSON under `/v<N>/` only (its own `location` in `docker/nginx/default.conf`, apart from the one for
+  the panel): a FastCGI change that should cover the whole app goes into both.
 - The images are public: `.dockerignore` must keep anything secret out of the build context.
