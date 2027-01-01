@@ -7,6 +7,7 @@ use App\DTO\FixedReportDTO;
 use App\DTO\FixedSuggestionDTO;
 use App\DTO\FloatingReportDTO;
 use App\DTO\FloatingSuggestionDTO;
+use App\Handler\HolidayNotFoundException;
 use App\Handler\ReportHandlerInterface;
 use App\Http\JsonBody;
 use App\Service\BanService;
@@ -122,7 +123,12 @@ class UserControllerV3 extends AbstractController
 			return new JsonResponse(['errors' => $errors], Response::HTTP_UNPROCESSABLE_ENTITY);
 		}
 
-		$handler->create($userId, $dto);
+		try {
+			$handler->create($userId, $dto);
+		} catch (HolidayNotFoundException) {
+			// The code, not the bare status, is what tells clients to refresh their cached calendar.
+			return new JsonResponse(['error' => 'holiday_not_found'], Response::HTTP_NOT_FOUND);
+		}
 		return $this->json(null, Response::HTTP_CREATED);
 	}
 }

@@ -49,7 +49,7 @@ abstract readonly class AbstractErrorReportHandler implements ReportHandlerInter
 		$metadata = $this->entityManager->getRepository($this->getMetadataEntityClass())->findOneBy(['id' => $payload->metadata]);
 		if (!$metadata) {
 			$this->reportsLogger->info('Report rejected: metadata not found', ['user_id' => $userId, 'metadata' => $payload->metadata]);
-			throw new BadRequestHttpException('Metadata not found');
+			throw new HolidayNotFoundException();
 		}
 
 		$device = $payload->device;

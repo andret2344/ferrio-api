@@ -22,6 +22,7 @@ use JsonException;
 use Liip\TestFixturesBundle\Services\DatabaseToolCollection;
 use Liip\TestFixturesBundle\Services\DatabaseTools\AbstractDatabaseTool;
 use Override;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Contracts\HttpClient\Exception\ClientExceptionInterface;
 use Symfony\Contracts\HttpClient\Exception\RedirectionExceptionInterface;
@@ -633,6 +634,30 @@ class UserControllerV3Test extends WebTestCase
 		);
 
 		$this->assertResponseStatusCodeSame(422);
+	}
+
+	/**
+	 * @throws JsonException
+	 */
+	#[TestWith(['fixed'])]
+	#[TestWith(['floating'])]
+	public function testPostReportOfMissingHolidayReturns404WithCode(string $holidayType): void
+	{
+		$this->request(
+			'POST',
+			'/v3/users/reports',
+			['reportType' => 'error', 'holidayType' => $holidayType],
+			[
+				'language' => 'en',
+				'metadata' => 999999,
+				'report_type' => 'OTHER',
+				'description' => 'Test description',
+			],
+			['Authorization' => 'Bearer test-token']
+		);
+
+		$this->assertResponseStatusCodeSame(404);
+		$this->assertSame('{"error":"holiday_not_found"}', $this->client->getResponse()->getContent());
 	}
 
 	/**

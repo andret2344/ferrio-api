@@ -24,3 +24,8 @@ on all four report tables) is **telemetry**: a plain `VARCHAR(2)` holding whatev
 locale reported. It has no FK, because a device may legitimately sit in a country we hold no holidays for, and an FK
 would silently null those rows out and skew `by_device_country` in `/admin/api/reports/stats`. Normalization
 (uppercase, `''`/`'null'` → `null`) is the pure static `Country::normalizeCode`. Do not "fix" this into a relation.
+
+A report of a holiday that no longer exists (a client's stale cache) gets a 404 with `{"error": "holiday_not_found"}` from
+`/v3/users/reports`; the Android app matches on that code and refreshes its calendar. The same handlers serve
+`/v2/report` and `/v3/report`, which keep their original 400 - hence `HolidayNotFoundException` extends
+`BadRequestHttpException` and only `UserControllerV3` catches it.

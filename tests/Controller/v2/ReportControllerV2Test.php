@@ -62,6 +62,22 @@ class ReportControllerV2Test extends WebTestCase
 	}
 
 	/**
+	 * @throws JsonException
+	 */
+	public function testPostReportOfMissingHolidayStays400(): void
+	{
+		$this->request('POST', '/v2/report/fixed', [], [
+			'user_id' => 'user-id',
+			'language' => 'en',
+			'metadata' => 999999,
+			'report_type' => 'OTHER',
+			'description' => 'Test description',
+		]);
+
+		$this->assertResponseStatusCodeSame(400);
+	}
+
+	/**
 	 * @throws ClientExceptionInterface
 	 * @throws RedirectionExceptionInterface
 	 * @throws ServerExceptionInterface
