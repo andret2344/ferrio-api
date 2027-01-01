@@ -9,6 +9,7 @@ enum ReportType: string
 	case WRONG_COUNTRY = 'WRONG_COUNTRY';
 	case WRONG_DESCRIPTION = 'WRONG_DESCRIPTION';
 	case NOT_EXISTS = 'NOT_EXISTS';
+	case DUPLICATE = 'DUPLICATE';
 	case OTHER = 'OTHER';
 
 	/**

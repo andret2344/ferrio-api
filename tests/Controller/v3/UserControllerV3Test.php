@@ -67,6 +67,35 @@ class UserControllerV3Test extends WebTestCase
 	}
 
 	/**
+	 * @throws JsonException
+	 */
+	public function testPostDuplicateReport(): void
+	{
+		/** @var Language $language */
+		$language = $this->getFixture('language-en', Language::class);
+		/** @var FixedHolidayMetadata $metadata */
+		$metadata = $this->getFixture(FixedHolidayMetadataFixture::METADATA_0301, FixedHolidayMetadata::class);
+
+		$this->request(
+			'POST',
+			'/v3/users/reports',
+			['reportType' => 'error', 'holidayType' => 'fixed'],
+			[
+				'language' => $language->code,
+				'metadata' => $metadata->id,
+				'report_type' => 'DUPLICATE',
+				'description' => 'Test description',
+			],
+			['Authorization' => 'Bearer test-token']
+		);
+
+		$this->assertResponseStatusCodeSame(201);
+
+		$entity = $this->em->getRepository(FixedHolidayError::class)->findOneBy([], ['id' => 'DESC']);
+		$this->assertSame('DUPLICATE', $entity?->reportType->value);
+	}
+
+	/**
 	 * @throws ClientExceptionInterface
 	 * @throws RedirectionExceptionInterface
 	 * @throws ServerExceptionInterface
