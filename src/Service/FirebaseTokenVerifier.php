@@ -48,11 +48,11 @@ class FirebaseTokenVerifier
 	}
 
 	/**
-	 * Verifies that a raw Firebase UID exists via the Admin SDK (cached).
+	 * Verifies that the UID of a verified token exists via the Admin SDK (cached).
 	 *
 	 * @throws UnexpectedValueException if the UID does not exist in Firebase or belongs to an anonymous user
 	 */
-	public function verifyUid(string $uid): string
+	private function verifyUid(string $uid): string
 	{
 		$cacheKey = 'firebase_uid_' . preg_replace('/[^a-zA-Z0-9_.]/', '_', $uid);
 

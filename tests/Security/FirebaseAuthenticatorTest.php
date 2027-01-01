@@ -69,28 +69,7 @@ class FirebaseAuthenticatorTest extends TestCase
 		$this->authenticator->authenticate($request);
 	}
 
-	public function testAuthenticateFallsBackToVerifyUidOnTokenFailure(): void
-	{
-		$request = Request::create('/test');
-		$request->headers->set('Authorization', 'Bearer raw-uid');
-
-		$this->tokenVerifier->expects($this->once())
-			->method('verify')
-			->with('raw-uid')
-			->willThrowException(new UnexpectedValueException('Invalid token'));
-
-		$this->tokenVerifier->expects($this->once())
-			->method('verifyUid')
-			->with('raw-uid')
-			->willReturn('raw-uid');
-
-		$passport = $this->authenticator->authenticate($request);
-		$badge = $passport->getBadge(\Symfony\Component\Security\Http\Authenticator\Passport\Badge\UserBadge::class);
-
-		$this->assertSame('raw-uid', $badge->getUserIdentifier());
-	}
-
-	public function testAuthenticateThrowsWhenBothVerifyAndVerifyUidFail(): void
+	public function testAuthenticateThrowsOnInvalidToken(): void
 	{
 		$request = Request::create('/test');
 		$request->headers->set('Authorization', 'Bearer bad-token');
@@ -98,10 +77,6 @@ class FirebaseAuthenticatorTest extends TestCase
 		$this->tokenVerifier->expects($this->once())
 			->method('verify')
 			->willThrowException(new UnexpectedValueException('Invalid token'));
-
-		$this->tokenVerifier->expects($this->once())
-			->method('verifyUid')
-			->willThrowException(new UnexpectedValueException('Invalid UID'));
 
 		$this->expectException(CustomUserMessageAuthenticationException::class);
 		$this->expectExceptionMessage('Invalid token');

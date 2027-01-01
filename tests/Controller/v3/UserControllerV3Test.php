@@ -685,6 +685,24 @@ class UserControllerV3Test extends WebTestCase
 	}
 
 	/**
+	 * A UID is an identifier, not a proof: it never expires and shows up in URLs and logs.
+	 *
+	 * @throws JsonException
+	 */
+	public function testRawUidIsNotAcceptedAsToken(): void
+	{
+		$this->request(
+			'GET',
+			'/v3/users/reports',
+			['reportType' => 'error', 'holidayType' => 'fixed'],
+			[],
+			['Authorization' => 'Bearer raw-uid']
+		);
+
+		$this->assertResponseStatusCodeSame(401);
+	}
+
+	/**
 	 * @throws JsonException
 	 */
 	public function testInvalidToken(): void

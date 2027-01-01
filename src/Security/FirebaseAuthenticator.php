@@ -40,11 +40,7 @@ class FirebaseAuthenticator extends AbstractAuthenticator
 		try {
 			$uid = $this->tokenVerifier->verify($token);
 		} catch (UnexpectedValueException) {
-			try {
-				$uid = $this->tokenVerifier->verifyUid($token);
-			} catch (UnexpectedValueException) {
-				throw new CustomUserMessageAuthenticationException('Invalid token');
-			}
+			throw new CustomUserMessageAuthenticationException('Invalid token');
 		}
 
 		return new SelfValidatingPassport(

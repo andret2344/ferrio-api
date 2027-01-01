@@ -24,10 +24,4 @@ class DevFirebaseTokenVerifier extends FirebaseTokenVerifier
 
 		return $token;
 	}
-
-	#[Override]
-	public function verifyUid(string $uid): string
-	{
-		return $uid;
-	}
 }
